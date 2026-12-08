@@ -39,11 +39,6 @@ pub fn run() {
     // 确保日志目录存在
     let _ = std::fs::create_dir_all(&logs_dir);
 
-    // 自动迁移旧版注册表自启动到任务计划程序
-    //TODO：26年2月写的，应该过几个月这自动迁移就能去除了，等旧版的都更上来
-    #[cfg(windows)]
-    commands::system::migrate_legacy_autostart();
-
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
@@ -326,15 +321,7 @@ pub fn run() {
             commands::credential::credential_status,
             commands::mirrorchyan::check_mirrorchyan_update,
             // 更新安装命令
-            commands::update::extract_zip,
-            commands::update::check_changes_json,
-            commands::update::apply_incremental_update,
-            commands::project_patch::apply_project_patch,
-            commands::update::apply_full_update,
-            commands::update::cleanup_extract_dir,
-            commands::update::fallback_update,
-            commands::update::move_file_to_old,
-            commands::update::cleanup_update_artifacts,
+            commands::update::install_official_archive,
             // 下载命令
             commands::download::get_github_release_by_version,
             commands::download::get_github_releases,

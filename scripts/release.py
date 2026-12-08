@@ -304,13 +304,13 @@ print('Runtime verified: pinned dependency versions, OCR and pipeline resource l
             raise RuntimeError(f"Runtime verification failed with exit code {result.returncode}; see output above")
 
 
-def write_zip(path: Path, files, base: Path):
+def write_zip(path: Path, files, base: Path, *, prefix: str = ""):
     temporary = path.with_name(path.name + ".partial")
     path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED,
                          compresslevel=6, strict_timestamps=False) as archive:
         for source in sorted(files):
-            archive.write(source, source.relative_to(base).as_posix())
+            archive.write(source, prefix + source.relative_to(base).as_posix())
     temporary.replace(path)
 
 
@@ -485,7 +485,6 @@ def package(executable: Path, *, client_cache: Path | None = None, save_cache: P
     elif not executable.is_file():
         raise FileNotFoundError(f"Build the desktop client first: {executable}")
     files = verify_source()
-    version = read_json(ROOT / "interface.json")["version"]
     stage = prepare(ROOT / ".build/staging" / uuid.uuid4().hex, verify=False)
     shutil.copy2(executable, stage / "MaaPetit.exe")
     if cached_licenses is not None:
@@ -501,11 +500,13 @@ def package(executable: Path, *, client_cache: Path | None = None, save_cache: P
                      and path.relative_to(stage).parts[0] not in ("debug", "cache", "config")
                      and "__pycache__" not in path.parts and path.suffix not in GENERATED_SUFFIXES]
     out = ROOT / "artifacts"
-    binary_zip = out / f"MaaPetit-v{version}-win-x86_64.zip"
-    source_zip = out / f"MaaPetit-v{version}-source.zip"
-    write_zip(binary_zip, release_files, stage)
+    build_version = read_json(ROOT / "client/package.json")["version"]
+    name = f"MaaPetit-Chibi-v{build_version}"
+    binary_zip = out / f"{name}-win-x86_64.zip"
+    source_zip = out / f"{name}-source.zip"
+    write_zip(binary_zip, release_files, stage, prefix=f"{name}/")
     write_zip(source_zip, files, ROOT)
-    checksum_path = out / f"MaaPetit-v{version}-SHA256SUMS.txt"
+    checksum_path = out / f"{name}-SHA256SUMS.txt"
     checksum_path.write_text("".join(f"{sha256(path)}  {path.name}\n" for path in (binary_zip, source_zip)), encoding="utf-8")
     print(f"Release package: {binary_zip}\nCorresponding source: {source_zip}\nChecksums: {checksum_path}", flush=True)
 

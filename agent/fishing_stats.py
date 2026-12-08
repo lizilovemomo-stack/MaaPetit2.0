@@ -17,13 +17,13 @@ from __future__ import annotations
 
 from collections import Counter
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 import os
 from pathlib import Path
 import time
 from uuid import uuid4
 
-from daily.clock import server_day_key
+from daily.clock import server_day_key, server_day_start, server_now
 from file_io import read_json, write_json
 from fish_rarity import RARE_TIERS, resolve_fish_rarity
 
@@ -337,6 +337,7 @@ def _recompute_totals(days: dict[str, dict]) -> dict:
     active_days = 0
     first_at: str | None = None
     best_cph = 0.0
+    seen_sessions: set[str] = set()
 
     for day_key in sorted(days.keys()):
         day_doc = days.get(day_key)
@@ -374,7 +375,12 @@ def _recompute_totals(days: dict[str, dict]) -> dict:
             duration = max(0, int(entry.get("duration_secs") or 0))
             status = str(entry.get("status") or "completed")
 
-            totals["total_sessions"] += 1
+            session_id = entry.get("session_id")
+            first_segment = not isinstance(session_id, str) or session_id not in seen_sessions
+            if isinstance(session_id, str):
+                seen_sessions.add(session_id)
+            if first_segment:
+                totals["total_sessions"] += 1
             if status == "completed":
                 totals["completed_sessions"] += 1
             totals["total_casts"] += casts
@@ -397,7 +403,8 @@ def _recompute_totals(days: dict[str, dict]) -> dict:
 
             stamp = entry.get("ended_at") or entry.get("updated_at") or started
             bucket = by_mode.setdefault(mode, _empty_mode_bucket())
-            bucket["sessions"] += 1
+            if first_segment:
+                bucket["sessions"] += 1
             if status == "completed":
                 bucket["completed"] += 1
             bucket["casts"] += casts
@@ -557,7 +564,12 @@ def try_upsert_fishing_session(**kwargs) -> bool:
 
 
 class FishingSessionTracker:
-    """Incremental live tracker for a single fishing session (active or resident assist)."""
+    """Track cumulative action counters and write one segment per observed game day."""
+
+    _COUNTERS = (
+        "casts", "catches", "gold_catches", "purple_catches", "gold_rarity_catches",
+        "radiant_catches", "new_catches", "eats", "escaped", "timeouts", "red_pauses",
+    )
 
     def __init__(
         self,
@@ -574,11 +586,17 @@ class FishingSessionTracker:
         self.root = root
         self.min_flush_interval_s = max(0.0, float(min_flush_interval_s))
 
-        now_dt = datetime.now().astimezone()
+        now_dt = server_now()
         self.day_key = server_day_key(now_dt)
         self.started_at = now_dt.isoformat(timespec="seconds")
         self.session_id = f"{self.mode}-{uuid4().hex[:10]}"
-        self._start_mono = time.monotonic()
+        self._segment_start_mono = time.monotonic()
+        self._segment_start_wall = now_dt
+        self._baseline: dict[str, int] = {}
+        self._baseline_fish: Counter[str] = Counter()
+        self._baseline_radiant: Counter[str] = Counter()
+        self._pending_segments: list[dict] = []
+        self._session_has_activity = False
         self._last_flush_mono = 0.0
         self._flushed_once = False
         self._finished = False
@@ -598,11 +616,45 @@ class FishingSessionTracker:
         self.fish_rarity: dict[str, str] = {}
         self.radiant_fish: Counter[str] = Counter()
 
-    def _elapsed_secs(self) -> int:
-        return max(1, int(round(time.monotonic() - self._start_mono)))
+    def _snapshot(self, duration: float, status: str, reason: str = "", ended_at: str | None = None) -> dict:
+        counters = {name: max(0, getattr(self, name) - self._baseline.get(name, 0)) for name in self._COUNTERS}
+        return dict(
+            session_id=self.session_id, mode=self.mode, started_at=self.started_at, day_key=self.day_key,
+            **counters, duration_secs=max(0, int(round(duration))), status=status, stop_reason=reason,
+            record_harvest=self.record_harvest, fish=self.fish - self._baseline_fish,
+            fish_rarity=self.fish_rarity.copy(), radiant_fish=self.radiant_fish - self._baseline_radiant,
+            meta=self.meta.copy(), ended_at=ended_at, root=self.root,
+        )
+
+    def _advance_day(self, now: datetime, now_mono: float) -> None:
+        today = server_day_key(now)
+        if today <= self.day_key:
+            return
+        boundary = server_day_start(self._segment_start_wall) + timedelta(days=1)
+        # Use wall time to locate the reset and monotonic time to bound duration.
+        boundary_mono = max(self._segment_start_mono, now_mono - (now - boundary).total_seconds())
+        snapshot = self._snapshot(
+            boundary_mono - self._segment_start_mono, "rolled_over", ended_at=boundary.isoformat(timespec="seconds"),
+        )
+        if self._flushed_once or snapshot["casts"] or snapshot["catches"]:
+            self._pending_segments.append(snapshot)
+            self._session_has_activity = True
+
+        self._baseline = {name: getattr(self, name) for name in self._COUNTERS}
+        self._baseline_fish = self.fish.copy()
+        self._baseline_radiant = self.radiant_fish.copy()
+        self._segment_start_wall = server_day_start(now)
+        self._segment_start_mono = max(boundary_mono, now_mono - (now - self._segment_start_wall).total_seconds())
+        self.started_at = self._segment_start_wall.isoformat(timespec="seconds")
+        self.day_key = today
+        self._flushed_once = False
 
     def note_catch_radiant(self, fish_name: str | None = None) -> None:
         """Record one radiant (`焕彩`) catch, optionally attributed to `fish_name`."""
+        self._advance_day(server_now(), time.monotonic())
+        self._note_catch_radiant(fish_name)
+
+    def _note_catch_radiant(self, fish_name: str | None) -> None:
         self.radiant_catches += 1
         if fish_name:
             self.radiant_fish[fish_name] += 1
@@ -613,6 +665,10 @@ class FishingSessionTracker:
         observed_rarity: str | None = None,
     ) -> str | None:
         """Record rarity for one caught fish (supports both known species and future unseen species)."""
+        self._advance_day(server_now(), time.monotonic())
+        return self._note_catch_rarity(fish_name, observed_rarity)
+
+    def _note_catch_rarity(self, fish_name: str | None, observed_rarity: str | None) -> str | None:
         resolved = resolve_fish_rarity(fish_name, observed_rarity)
         if resolved == "gold":
             self.gold_rarity_catches += 1
@@ -642,7 +698,9 @@ class FishingSessionTracker:
         fish_rarity: dict[str, str] | None = None,
         radiant_fish: Counter[str] | dict[str, int] | None = None,
         meta: dict | None = None,
+        observed_at: datetime | None = None,
     ) -> None:
+        self._advance_day(observed_at or server_now(), time.monotonic())
         if casts is not None:
             self.casts = max(0, int(casts))
         if catches is not None:
@@ -691,57 +749,46 @@ class FishingSessionTracker:
         timeouts: int | None = None,
         meta: dict | None = None,
     ) -> None:
+        now = server_now()
+        self._advance_day(now, time.monotonic())
         self.catches += 1
         if is_gold:
             self.gold_catches += 1
         if is_new:
             self.new_catches += 1
         if is_radiant:
-            self.note_catch_radiant(fish_name)
+            self._note_catch_radiant(fish_name)
         if red_pauses > 0:
             self.red_pauses += int(red_pauses)
         if fish_name:
             self.fish[fish_name] += 1
-        self.note_catch_rarity(fish_name, rarity)
-        self.sync(casts=casts, eats=eats, escaped=escaped, timeouts=timeouts, meta=meta)
-        self.flush(force=True)
+        self._note_catch_rarity(fish_name, rarity)
+        self.sync(casts=casts, eats=eats, escaped=escaped, timeouts=timeouts, meta=meta, observed_at=now)
+        self.flush(force=True, observed_at=now)
 
-    def flush(self, *, force: bool = False, status: str = "running", stop_reason: str = "", ended_at: str | None = None) -> bool:
-        if self.casts <= 0 and self.catches <= 0 and not self._flushed_once:
+    def flush(
+        self, *, force: bool = False, status: str = "running", stop_reason: str = "",
+        ended_at: str | None = None, observed_at: datetime | None = None,
+    ) -> bool:
+        now_mono = time.monotonic()
+        self._advance_day(observed_at or server_now(), now_mono)
+        while self._pending_segments:
+            if not try_upsert_fishing_session(**self._pending_segments[0]):
+                break
+            self._pending_segments.pop(0)
+        if not force and now_mono - self._last_flush_mono < self.min_flush_interval_s:
             return False
-        now_m = time.monotonic()
-        if not force and (now_m - self._last_flush_mono) < self.min_flush_interval_s:
+
+        snapshot = self._snapshot(now_mono - self._segment_start_mono, status, stop_reason, ended_at)
+        has_counts = bool(snapshot["casts"] or snapshot["catches"])
+        continuing = self._session_has_activity and snapshot["duration_secs"] > 0
+        if not (has_counts or self._flushed_once or continuing):
             return False
-        ok = try_upsert_fishing_session(
-            session_id=self.session_id,
-            mode=self.mode,
-            started_at=self.started_at,
-            day_key=self.day_key,
-            casts=self.casts,
-            catches=self.catches,
-            gold_catches=self.gold_catches,
-            purple_catches=self.purple_catches,
-            gold_rarity_catches=self.gold_rarity_catches,
-            radiant_catches=self.radiant_catches,
-            new_catches=self.new_catches,
-            eats=self.eats,
-            escaped=self.escaped,
-            timeouts=self.timeouts,
-            red_pauses=self.red_pauses,
-            duration_secs=self._elapsed_secs(),
-            status=status,
-            stop_reason=stop_reason,
-            record_harvest=self.record_harvest,
-            fish=self.fish,
-            fish_rarity=self.fish_rarity,
-            radiant_fish=self.radiant_fish,
-            meta=self.meta,
-            ended_at=ended_at,
-            root=self.root,
-        )
+        ok = try_upsert_fishing_session(**snapshot)
         if ok:
-            self._last_flush_mono = now_m
+            self._last_flush_mono = now_mono
             self._flushed_once = True
+            self._session_has_activity = True
         return ok
 
     def finish(
@@ -766,6 +813,7 @@ class FishingSessionTracker:
         if self._finished:
             return False
         self._finished = True
+        now = server_now()
         self.sync(
             casts=casts,
             catches=catches,
@@ -780,6 +828,9 @@ class FishingSessionTracker:
             fish_rarity=fish_rarity,
             radiant_fish=radiant_fish,
             meta=meta,
+            observed_at=now,
         )
-        ended_iso = datetime.now().astimezone().isoformat(timespec="seconds")
-        return self.flush(force=True, status=status, stop_reason=stop_reason, ended_at=ended_iso)
+        return self.flush(
+            force=True, status=status, stop_reason=stop_reason,
+            ended_at=now.isoformat(timespec="seconds"), observed_at=now,
+        )

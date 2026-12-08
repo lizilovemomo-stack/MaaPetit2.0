@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Info, Mail, FileText, Loader2, Sparkles, Star, ExternalLink, ShieldCheck } from 'lucide-react';
-import clsx from 'clsx';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
 import { useAppStore } from '@/stores/appStore';
@@ -10,7 +9,6 @@ import { getInterfaceLangKey } from '@/i18n';
 import { isTauri, loggers } from '@/utils';
 import {
   resolveContent,
-  loadIconAsDataUrl,
   simpleMarkdownToHtml,
   resolveI18nText,
 } from '@/services/contentResolver';
@@ -19,7 +17,6 @@ interface ResolvedContent {
   description: string;
   license: string;
   contact: string;
-  iconPath: string | undefined;
 }
 
 export function AboutSection() {
@@ -30,7 +27,6 @@ export function AboutSection() {
     description: '',
     license: '',
     contact: '',
-    iconPath: undefined,
   });
   const [isLoading, setIsLoading] = useState(true);
   const [showWelcomeDialog, setShowWelcomeDialog] = useState(false);
@@ -54,14 +50,13 @@ export function AboutSection() {
 
       const options = { translations, basePath };
 
-      const [description, license, contact, iconPath] = await Promise.all([
+      const [description, license, contact] = await Promise.all([
         resolveContent(projectInterface.description, options),
         resolveContent(projectInterface.license, options),
         resolveContent(projectInterface.contact, options),
-        loadIconAsDataUrl(projectInterface.icon, basePath, translations),
       ]);
 
-      setResolvedContent({ description, license, contact, iconPath });
+      setResolvedContent({ description, license, contact });
       setIsLoading(false);
     };
 
@@ -89,28 +84,14 @@ export function AboutSection() {
       <div className="bg-bg-secondary rounded-xl p-6 border border-border">
         {/* Logo 和名称 */}
         <div className="text-center mb-6">
-          {resolvedContent.iconPath ? (
-            <img
-              src={resolvedContent.iconPath}
-              alt={projectName}
-              className="w-20 h-20 mx-auto mb-4 rounded-2xl shadow-lg object-contain"
-              onError={(e) => {
-                e.currentTarget.style.display = 'none';
-                e.currentTarget.nextElementSibling?.classList.remove('hidden');
-              }}
-            />
-          ) : null}
-          <div
-            className={clsx(
-              'w-20 h-20 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-accent to-accent-hover flex items-center justify-center shadow-lg',
-              resolvedContent.iconPath && 'hidden',
-            )}
-          >
-            <span className="text-3xl font-bold text-on-accent">
-              {projectName.charAt(0).toUpperCase()}
-            </span>
-          </div>
-          <h3 className="text-xl font-bold text-text-primary">{projectName}</h3>
+          <img src="/favicon.png" alt="" className="mx-auto mb-4 size-20 rounded-2xl" />
+          <h3 className="text-xl font-bold text-text-primary">MaaPetit Chibi</h3>
+          <p className="mt-2 text-sm text-text-secondary">
+            定制构建 {__MXU_VERSION__} · 基于 {projectName} 官方 v0.2.0
+          </p>
+          <code className="mt-1 inline-block break-all text-xs text-text-muted">
+            19ed479d5e8fd026580a2968b1486bfa85d63c96
+          </code>
           {/* <p className="text-sm text-text-secondary mt-1">
             {t('about.version')}: {version}
           </p> */}

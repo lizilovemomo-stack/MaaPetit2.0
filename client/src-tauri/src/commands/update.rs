@@ -543,3 +543,98 @@ pub fn fallback_update(
 
     Ok(result_path)
 }
+
+/// Extract a user-selected official release without changing the running client.
+#[tauri::command]
+pub async fn install_official_archive(zip_path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let base = super::utils::get_app_data_dir()?;
+        install_official_archive_in(&base, std::path::Path::new(&zip_path))
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+fn install_official_archive_in(
+    base: &std::path::Path,
+    archive: &std::path::Path,
+) -> Result<String, String> {
+    use std::{fs, io::ErrorKind};
+
+    let cache = base.join("cache").canonicalize().map_err(|err| err.to_string())?;
+    let archive = archive.canonicalize().map_err(|err| err.to_string())?;
+    let folder = archive
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix("MaaPetit-v"))
+        .and_then(|name| name.strip_suffix("-win-x86_64.zip"))
+        .filter(|version| {
+            !version.is_empty()
+                && version.starts_with(|ch: char| ch.is_ascii_digit())
+                && version.bytes().all(|byte| byte.is_ascii_alphanumeric() || b".-+".contains(&byte))
+        })
+        .map(|version| format!("MaaPetit-Official-v{version}"))
+        .ok_or("请选择 MaaPetit 官方 Windows 完整包")?;
+    if archive.parent() != Some(cache.as_path()) {
+        return Err("安装包必须位于定制版缓存目录".into());
+    }
+
+    for index in 0..1000 {
+        let name = if index == 0 { folder.clone() } else { format!("{folder}-{index}") };
+        let destination = base.join(name);
+        match fs::create_dir(&destination) {
+            Ok(()) => {}
+            Err(err) if err.kind() == ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err.to_string()),
+        }
+        let result = extract_zip_file(&archive.to_string_lossy(), &destination.to_string_lossy())
+            .and_then(|()| {
+                if destination.join("MaaPetit.exe").is_file() && destination.join("interface.json").is_file() {
+                    Ok(destination.to_string_lossy().into_owned())
+                } else {
+                    Err("压缩包缺少可运行的 MaaPetit 文件".into())
+                }
+            });
+        if result.is_err() {
+            let _ = fs::remove_dir_all(&destination);
+        }
+        return result;
+    }
+
+    Err("无法创建独立安装目录".into())
+}
+
+#[cfg(test)]
+mod official_archive_tests {
+    use super::install_official_archive_in;
+    use std::{fs, io::Write, path::Path, time::{SystemTime, UNIX_EPOCH}};
+
+    #[test]
+    fn official_archive_installs_in_a_fresh_directory() {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("maapetit-chibi-update-{nonce}"));
+        let cache = root.join("cache");
+        fs::create_dir_all(&cache).unwrap();
+        fs::write(root.join("MaaPetit.exe"), b"chibi").unwrap();
+        let occupied = root.join("MaaPetit-Official-v0.2.2");
+        fs::create_dir(&occupied).unwrap();
+        fs::write(occupied.join("MaaPetit.exe"), b"existing installation").unwrap();
+        let archive = cache.join("MaaPetit-v0.2.2-win-x86_64.zip");
+        let mut zip = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
+        for (name, content) in [("MaaPetit.exe", "official"), ("interface.json", "{}")] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(content.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+
+        let destination = install_official_archive_in(&root, &archive).unwrap();
+        assert_eq!(fs::read(Path::new(&destination).join("MaaPetit.exe")).unwrap(), b"official");
+        assert_eq!(fs::read(root.join("MaaPetit.exe")).unwrap(), b"chibi");
+        assert_eq!(fs::read(occupied.join("MaaPetit.exe")).unwrap(), b"existing installation");
+        assert!(archive.exists());
+        let external = root.join(archive.file_name().unwrap());
+        fs::copy(&archive, &external).unwrap();
+        assert!(install_official_archive_in(&root, &external).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+}

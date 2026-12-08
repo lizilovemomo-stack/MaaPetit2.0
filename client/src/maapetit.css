@@ -43,3 +43,197 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .task-running-indicator, .task-item-running, .animate-bell-shake,
   .animate-pulse-glow-accent { animation: none; }
 }
+
+/* Harbor theme */
+:root {
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.5rem;
+  --harbor-sky: #d7effb;
+  --harbor-sand: #fff1da;
+  --harbor-moon: #eeebfd;
+  --harbor-ink: #26454e;
+  --harbor-warm: #8a522c;
+  --harbor-violet: #5d4d89;
+}
+
+html.dark {
+  --harbor-sky: #203d51;
+  --harbor-sand: #3b2c26;
+  --harbor-moon: #332d4c;
+  --harbor-ink: #eff9fb;
+  --harbor-warm: #f6c69d;
+  --harbor-violet: #e2d5ff;
+}
+
+.chibi-titlebar, .chibi-feature-header {
+  background: linear-gradient(105deg, var(--harbor-sky), var(--color-bg-secondary) 75%);
+}
+
+.chibi-surface, .chibi-report-card, .chibi-day {
+  box-shadow: var(--shadow-sm);
+}
+
+.harbor-banner {
+  position: relative;
+  isolation: isolate;
+  min-height: 10.5rem;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  padding: 1.4rem clamp(1rem, 4vw, 2rem);
+  border: 1px solid var(--color-border);
+  border-radius: 1.5rem;
+  color: var(--harbor-ink);
+  background: linear-gradient(110deg, var(--harbor-sky), var(--color-bg-tertiary) 75%);
+}
+.harbor-banner--desktop { margin: .8rem .8rem 0; min-height: 8.5rem; flex-shrink: 0; }
+.harbor-banner-copy { position: relative; z-index: 2; }
+.harbor-banner-copy p { margin: 0; display: flex; align-items: center; gap: .45rem; font-size: .8rem; font-weight: 700; }
+.harbor-banner-copy h1 { margin: .3rem 0 .45rem; font-size: clamp(1.5rem, 5vw, 2.45rem); font-weight: 800; line-height: 1.15; }
+.harbor-banner-copy button {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .38rem .72rem;
+  margin-top: .6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-bg-secondary);
+  font-size: .8rem;
+  font-weight: 700;
+  transition: background-color .15s ease;
+}
+.harbor-banner-copy button:hover { background: var(--color-bg-hover); }
+.harbor-banner-copy svg, .chibi-metric svg { width: 1rem; height: 1rem; }
+
+.harbor-art { position: absolute; inset: 0 0 0 auto; width: min(48%, 24rem); pointer-events: none; z-index: 1; }
+.harbor-cloud {
+  position: absolute;
+  height: .9rem;
+  width: 3.5rem;
+  border-radius: 2rem;
+  background: #fffdf5;
+  opacity: .7;
+}
+.harbor-cloud::before, .harbor-cloud::after {
+  content: '';
+  position: absolute;
+  bottom: .3rem;
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 50%;
+  background: inherit;
+}
+.harbor-cloud::before { left: .45rem; }
+.harbor-cloud::after { left: 1.3rem; bottom: .45rem; }
+.harbor-cloud--large { top: 21%; right: 13%; }
+.harbor-cloud--small { bottom: 20%; left: 1%; transform: scale(.63); }
+.harbor-fish {
+  position: absolute;
+  top: 51%;
+  right: clamp(.9rem, 3vw, 3rem);
+  width: 7.4rem;
+  height: 4.9rem;
+  transform: translateY(-50%) rotate(-11deg);
+}
+.harbor-fish-body, .harbor-fish-tail, .harbor-fish-fin {
+  position: absolute; display: block;
+  border: 2px solid #558478;
+  background: #a5deca;
+}
+.harbor-fish-body { inset: .48rem 1.25rem .35rem 0; border-radius: 49% 52% 49% 50%; box-shadow: inset -6px -7px #82c8b6, 0 4px 0 #79b7a51e; }
+.harbor-fish-tail { width: 2.2rem; height: 2.2rem; right: 0; top: 1.25rem; transform: rotate(39deg); border-radius: 56% 16% 63% 25%; }
+.harbor-fish-fin { top: 2rem; right: 1.85rem; width: 1.3rem; height: 1rem; border-radius: 50% 55% 22% 52%; transform: rotate(20deg); background: #8bcebd; }
+.harbor-fish-eye { position: absolute; top: 2rem; width: .4rem; height: .48rem; border-radius: 50%; background: #30535b; box-shadow: inset 1px 1px #fff; }
+.harbor-fish-eye--first { left: 1rem; }
+.harbor-fish-eye--last { left: 2.15rem; }
+.harbor-fish-mouth { position: absolute; top: 2.5rem; left: 1.67rem; width: .43rem; height: .3rem; border: solid #30535b; border-width: 0 0 2px 0; border-radius: 50%; }
+.harbor-fish-cheek { position: absolute; top: 2.63rem; left: .74rem; width: .52rem; height: .26rem; border-radius: 50%; background: #f6a997; box-shadow: 1.7rem 0 #f6a997; }
+.harbor-sparkle { position: absolute; top: 24%; left: 14%; width: 1.15rem; color: #aa7336; fill: #f9d990; }
+.harbor-waves { position: absolute; bottom: 12%; right: 24%; width: 2.3rem; color: #3c928b; }
+
+.harbor-overview { display: grid; gap: 1rem; max-width: 64rem; margin: auto; padding: clamp(.8rem, 3vw, 1.5rem); }
+.harbor-nav {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  flex-shrink: 0;
+  gap: .3rem;
+  padding: .4rem clamp(.4rem, 3vw, 1rem);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-secondary);
+}
+.harbor-nav button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-height: 2.75rem;
+  padding: .25rem .125rem;
+  border-radius: .75rem;
+  color: var(--color-text-secondary);
+  font-size: .84rem;
+  white-space: nowrap;
+}
+.harbor-nav button svg { width: 1rem; height: 1rem; flex-shrink: 0; }
+.harbor-nav button:hover, .harbor-nav button[aria-current] { background: var(--color-accent-light); color: var(--color-accent); }
+.harbor-nav button[aria-current] { font-weight: 750; }
+.harbor-status header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .35rem; }
+.harbor-status [role=status] { display: inline-flex; align-items: center; gap: .3rem; font-size: .78rem; color: var(--harbor-warm); }
+.harbor-status [data-connected=true] { color: var(--color-accent); }
+.harbor-status [role=status] svg { width: 1rem; height: 1rem; }
+.harbor-status li { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; padding: .4rem 0; border-bottom: 1px solid var(--color-border); font-size: .86rem; overflow-wrap: anywhere; }
+.harbor-status li:last-child { border-bottom: 0; padding-bottom: 0; }
+.harbor-status li b { white-space: nowrap; }
+.harbor-logs #logs-panel { height: 100%; max-height: 100%; }
+
+.chibi-stats-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; flex-shrink: 0; gap: .4rem; padding: .5rem .75rem; border-bottom: 1px solid var(--color-border); background: var(--color-bg-secondary); }
+.chibi-today { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; }
+.chibi-day, .chibi-report-card { min-width: 0; padding: clamp(.8rem, 3vw, 1.3rem); border: 1px solid var(--color-border); border-radius: 1.4rem; }
+.chibi-day { color: var(--harbor-ink); }
+.chibi-day--sun { background: var(--harbor-sand); }
+.chibi-day--moon { background: var(--harbor-moon); }
+.chibi-day header { display: flex; align-items: center; gap: .65rem; margin-bottom: .85rem; }
+.chibi-day header p { color: var(--color-text-secondary); font-size: .8rem; }
+.chibi-day h2, .chibi-report-card h2 { font-weight: 750; font-size: 1.04rem; line-height: 1.3; }
+.chibi-day-icon { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; flex-shrink: 0; border-radius: .8rem; background: var(--color-bg-secondary); color: var(--harbor-warm); }
+.chibi-day-icon svg { width: 1.3rem; height: 1.3rem; }
+.chibi-day--moon .chibi-day-icon, .chibi-moon-message { color: var(--harbor-violet); }
+.chibi-moon-message { margin: .75rem 0 0; border-radius: .9rem; background: var(--color-bg-secondary); padding: .8rem; font-weight: 700; font-size: .9rem; }
+.chibi-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.chibi-metric { min-width: 0; padding: .5rem .6rem; border-radius: .9rem; background: var(--color-bg-secondary); }
+.chibi-metric span { display: flex; align-items: center; gap: .3rem; color: var(--harbor-warm); font-size: .8rem; }
+.chibi-metric strong { display: block; margin-top: .1rem; font-size: clamp(.82rem, 3.65vw, 1.4rem); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chibi-pills { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .65rem; }
+.chibi-pills li { background: var(--color-bg-secondary); border-radius: 1rem; padding: .22rem .56rem; white-space: nowrap; font-size: .78rem; }
+.chibi-report-card { background: var(--color-bg-secondary); }
+.chibi-report-card h2 { display: flex; gap: .4rem; align-items: center; }
+.chibi-report-card h2 svg { width: 1rem; height: 1rem; color: var(--color-accent); }
+.chibi-rank, .chibi-issues, .harbor-status ul { margin: .45rem 0 0; }
+.chibi-rank li { display: flex; align-items: center; gap: .35rem; border-bottom: 1px solid var(--color-border); padding: .44rem 0; min-width: 0; font-size: .85rem; }
+.chibi-rank li:last-child { border-bottom: 0; }
+.chibi-rank li span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.chibi-rank strong { margin-inline-start: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chibi-distribution { padding: 0 1rem .65rem; }
+.chibi-distribution meter { width: min(26vw, 10rem); accent-color: var(--color-accent); }
+.chibi-issues li { margin: .35rem 0; overflow-wrap: anywhere; font-size: .8rem; }
+.chibi-muted, .chibi-connection-note { margin-top: .4rem; color: var(--color-text-secondary); font-size: .84rem; }
+.chibi-connection-note { margin: 0; color: var(--harbor-warm); }
+.chibi-history input[type=date] { max-width: 9.5rem; border: 1px solid var(--color-border); background: var(--color-bg-secondary); border-radius: .5rem; padding: .24rem; }
+
+.task-item-running, .task-running-indicator, .animate-bell-shake { animation: none; }
+#logs-panel { border-radius: 1.2rem; }
+#logs-panel > :first-child { background: linear-gradient(100deg, var(--color-bg-tertiary), var(--color-bg-secondary)); }
+
+@media (max-width: 680px) {
+  .harbor-nav button { flex-direction: column; gap: .18rem; font-size: .73rem; }
+  .chibi-today { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .chibi-history [role=group] button, .chibi-stats-header button { min-height: 2.3rem; }
+  .chibi-history .grid-cols-7 button { min-width: 0; padding: .2rem; }
+  .chibi-history .grid-cols-7 button > div:first-child > span:nth-child(2) { flex-wrap: wrap; justify-content: flex-end; }
+}
+
+@media (max-width: 360px) {
+  .harbor-fish { transform: translateY(-50%) rotate(-11deg) scale(.8); transform-origin: right center; }
+  .chibi-metric strong { font-size: .92rem; }
+  .harbor-nav button { font-size: .67rem; }
+}

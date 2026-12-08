@@ -12,7 +12,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { petitServerDayKey } from '@/stores/accountStateStore';
+import { shiftGameDay, useGameDay } from '@/hooks/useGameDay';
 import {
   countFishMapByRarity,
   FISH_RARITY_META,
@@ -227,14 +227,14 @@ export function formatTimeOnly(iso?: string | null): string {
   if (!iso) return '--:--:--';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso.slice(11, 19) || iso;
-  return date.toLocaleTimeString('zh-CN', { hour12: false });
+  return date.toLocaleTimeString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' });
 }
 
 export function formatDateTime(iso?: string | null): string {
   if (!iso) return '暂无记录';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString('zh-CN', { hour12: false });
+  return date.toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' });
 }
 
 export function calcCatchesPerHour(catches: number, durationSecs: number): number {
@@ -242,7 +242,7 @@ export function calcCatchesPerHour(catches: number, durationSecs: number): numbe
   return Number((catches / (durationSecs / 3600)).toFixed(1));
 }
 
-type ChartMetric = 'catches' | 'rare' | 'duration' | 'rate';
+type ChartMetric = 'catches' | 'rare' | 'duration' | 'rate' | 'success';
 type ModeFilter = 'all' | FishingMode;
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -300,6 +300,7 @@ function dayMetricValue(
     const rc = dayRarityCounts(day, knownRarity);
     return rc.gold + rc.purple;
   }
+  if (metric === 'success') return s.casts ? Math.round((s.catches ?? 0) * 100 / s.casts) : 0;
   if (metric === 'duration') return Math.round((s.duration_secs ?? 0) / 60);
   return calcCatchesPerHour(s.catches ?? 0, s.duration_secs ?? 0);
 }
@@ -319,12 +320,16 @@ export function FishingReportPanel({
   onClear: () => Promise<void>;
   clearing: boolean;
 }) {
-  const todayKey = petitServerDayKey();
+  const todayKey = useGameDay();
+  const yesterday = shiftGameDay(todayKey, -1);
   const daysMap = data?.stats?.days ?? {};
-  const availableDayKeys = useMemo(() => Object.keys(daysMap).sort(), [daysMap]);
+  const availableDayKeys = useMemo(() => Object.keys(daysMap).filter((day) => day < todayKey).sort(), [daysMap, todayKey]);
 
-  const [monthKey, setMonthKey] = useState<string>(() => todayKey.slice(0, 7));
-  const [selectedDay, setSelectedDay] = useState<string>(todayKey);
+  const [monthKey, setMonthKey] = useState<string>(() => yesterday.slice(0, 7));
+  const [selectedDay, setSelectedDay] = useState<string>(yesterday);
+  const [period, setPeriod] = useState<'month' | 'yesterday' | '7' | '30' | 'custom'>('7');
+  const [from, setFrom] = useState(() => shiftGameDay(yesterday, -6));
+  const [to, setTo] = useState(yesterday);
   const [metric, setMetric] = useState<ChartMetric>('catches');
   const [fishFilter, setFishFilter] = useState<string>('all');
   const [modeFilter, setModeFilter] = useState<ModeFilter>('all');
@@ -332,6 +337,30 @@ export function FishingReportPanel({
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
   const monthDays = useMemo(() => monthDaysList(monthKey), [monthKey]);
+  const rangeStart = period === 'custom' ? from :
+    period === 'month' ? monthDays[0] : shiftGameDay(yesterday, period === 'yesterday' ? 0 : 1 - Number(period));
+  const rangeEnd = period === 'custom' ? to : period === 'month' ? monthDays[monthDays.length - 1] ?? yesterday : yesterday;
+  const rangeDays = useMemo(() => {
+    if (!rangeStart || !rangeEnd || rangeStart > rangeEnd) return [];
+    const end = rangeEnd > yesterday ? yesterday : rangeEnd;
+    const days: string[] = [];
+    for (let date = rangeStart; date <= end; date = shiftGameDay(date, 1)) {
+      days.push(date);
+      if (days.length >= 400) break; // Existing ledger retains up to 400 recorded days.
+    }
+    return days;
+  }, [rangeStart, rangeEnd, yesterday]);
+
+  const openDay = (day: string) => {
+    if (day >= todayKey) return;
+    setSelectedDay(day);
+    setMonthKey(day.slice(0, 7));
+    setHoverDay(null);
+  };
+  const choosePeriod = (value: typeof period) => {
+    setPeriod(value);
+    if (value === 'yesterday' || value === '7' || value === '30') openDay(yesterday);
+  };
   const leadingEmptyCells = useMemo(() => {
     if (!monthDays.length) return 0;
     const [y, m] = monthKey.split('-').map(Number);
@@ -371,7 +400,7 @@ export function FishingReportPanel({
     });
   }, [daysMap, knownFishRarity]);
 
-  const monthTotals = useMemo(() => {
+  const rangeTotals = useMemo(() => {
     let casts = 0;
     let catches = 0;
     let gold = 0;
@@ -387,7 +416,7 @@ export function FishingReportPanel({
     let filteredFishTotal = 0;
     const monthFish = new Map<string, number>();
 
-    for (const day of monthDays) {
+    for (const day of rangeDays) {
       const doc = daysMap[day];
       if (!doc) continue;
       const s = doc.summary ?? {};
@@ -411,9 +440,10 @@ export function FishingReportPanel({
         if (qty > 0) monthFish.set(fname, (monthFish.get(fname) ?? 0) + qty);
       }
     }
-    const topSpecies = [...monthFish.entries()].sort(
+    const species = [...monthFish.entries()].sort(
       (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'),
-    )[0];
+    );
+    const topSpecies = species[0];
 
     return {
       casts,
@@ -430,22 +460,23 @@ export function FishingReportPanel({
       activeDays,
       filteredFishTotal,
       topSpecies,
+      species,
       catchRate: casts > 0 ? Math.round((catches / casts) * 100) : 0,
       goldRate: catches > 0 ? Math.round((gold / catches) * 100) : 0,
       cph: calcCatchesPerHour(catches, durationSecs),
     };
-  }, [daysMap, fishFilter, knownFishRarity, monthDays]);
+  }, [daysMap, fishFilter, knownFishRarity, rangeDays]);
 
   const selectedDoc = daysMap[selectedDay];
 
   const chartPeak = useMemo(() => {
-    let maxVal = 1;
-    for (const day of monthDays) {
+    let maxVal = metric === 'success' ? 100 : 1;
+    for (const day of rangeDays) {
       const v = dayMetricValue(daysMap[day], metric, fishFilter, knownFishRarity);
       if (v > maxVal) maxVal = v;
     }
     return maxVal;
-  }, [daysMap, fishFilter, knownFishRarity, metric, monthDays]);
+  }, [daysMap, fishFilter, knownFishRarity, metric, rangeDays]);
 
   const calendarPeak = useMemo(() => {
     let maxVal = 1;
@@ -489,19 +520,21 @@ export function FishingReportPanel({
     });
   }, [fishFilter, modeFilter, selectedDoc?.sessions]);
 
-  const activeHoverDay = hoverDay ?? selectedDay;
+  const activeHoverDay = hoverDay ?? (rangeDays.includes(selectedDay) ? selectedDay : rangeDays[rangeDays.length - 1] ?? selectedDay);
   const activeHoverVal = dayMetricValue(daysMap[activeHoverDay], metric, fishFilter, knownFishRarity);
   const activeHoverRarity = dayRarityCounts(daysMap[activeHoverDay], knownFishRarity);
 
   const handleExportJson = () => {
     if (!data?.stats) return;
-    const blob = new Blob([JSON.stringify(data.stats, null, 2)], {
+    const days = Object.fromEntries(rangeDays.filter((key) => daysMap[key]).map((key) => [key, daysMap[key]]));
+    const { schema_version, scope, account_key } = data.stats;
+    const blob = new Blob([JSON.stringify({ schema_version, scope, account_key, days }, null, 2)], {
       type: 'application/json;charset=utf-8',
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `maapetit-fishing-stats-${todayKey}.json`;
+    a.download = `maapetit-fishing-stats-${rangeStart ?? yesterday}_${rangeEnd > yesterday ? yesterday : rangeEnd}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -509,15 +542,29 @@ export function FishingReportPanel({
   const latestRecordedDay = availableDayKeys[availableDayKeys.length - 1];
 
   return (
-    <div className="space-y-4">
+    <div className="chibi-history min-w-0 space-y-4">
       {/* 顶部控制条：月份导航 + 导出/清空/刷新 */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-bg-secondary px-4 py-3">
         <div className="flex items-center gap-2">
           <CalendarDays className="h-4 w-4 text-accent" />
-          <span className="text-sm font-semibold text-text-primary">渔获日报</span>
+          <span className="text-sm font-semibold text-text-primary">鱼获历史</span>
           <span className="hidden text-xs text-text-muted sm:inline">
-            按游戏日（06:00 刷新）按天汇总钓鱼效率与鱼种产出
+            北京时间每天 06:00 日切
           </span>
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <Segmented label="历史范围" value={period} onChange={choosePeriod}
+            options={ [['yesterday', '昨日'], ['7', '最近 7 天'], ['30', '最近 30 天'], ['month', '按月'], ['custom', '自定义']] as const } />
+          {period === 'custom' && (
+            <div className="flex flex-wrap gap-2 text-sm">
+              <label>从 <input type="date" value={from} max={to || yesterday}
+                onChange={(event) => { setFrom(event.target.value); if (event.target.value) openDay(event.target.value); }} /></label>
+              <label>到 <input type="date" value={to} min={from} max={yesterday}
+                onChange={(event) => setTo(event.target.value)} /></label>
+              {(!to || !from || from > to) && <span className="text-error">请选择有效的日期范围</span>}
+              {rangeDays.length === 400 && rangeDays[rangeDays.length - 1] !== rangeEnd && <span>已显示范围内前 400 天</span>}
+            </div>
+          )}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center rounded-lg border border-border bg-bg-primary">
@@ -541,16 +588,6 @@ export function FishingReportPanel({
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setMonthKey(todayKey.slice(0, 7));
-              setSelectedDay(todayKey);
-            }}
-            className="rounded-lg border border-border bg-bg-primary px-2.5 py-1.5 text-xs text-text-secondary hover:bg-bg-hover"
-          >
-            今天
-          </button>
           {latestRecordedDay && latestRecordedDay !== selectedDay && (
             <button
               type="button"
@@ -566,8 +603,8 @@ export function FishingReportPanel({
           <button
             type="button"
             onClick={handleExportJson}
-            disabled={!availableDayKeys.length}
-            title="导出本地钓鱼统计 JSON"
+            disabled={!rangeDays.some((key) => daysMap[key])}
+            title="导出当前日期范围 JSON"
             className="inline-flex items-center gap-1 rounded-lg border border-border bg-bg-primary px-2.5 py-1.5 text-xs text-text-secondary hover:bg-bg-hover disabled:opacity-40"
           >
             <Download className="h-3.5 w-3.5" />
@@ -601,86 +638,86 @@ export function FishingReportPanel({
         </div>
       )}
 
-      {/* 本月核心指标卡片 */}
+      {/* 区间核心指标卡片 */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
-          label="本月钓获总数"
+          label="区间钓获总数"
           value={
             <>
-              {monthTotals.catches.toLocaleString('zh-CN')}{' '}
+              {rangeTotals.catches.toLocaleString('zh-CN')}{' '}
               <span className="text-xs font-normal text-text-secondary">条</span>
             </>
           }
           detail={
             <span className="inline-flex flex-wrap items-center gap-x-1.5">
               <span className={clsx('font-medium', FISH_RARITY_META.gold.textClass)}>
-                金色 {monthTotals.goldQuality.toLocaleString('zh-CN')}
+                金色 {rangeTotals.goldQuality.toLocaleString('zh-CN')}
               </span>
               <span>·</span>
               <span className={clsx('font-medium', FISH_RARITY_META.purple.textClass)}>
-                紫色 {monthTotals.purpleQuality.toLocaleString('zh-CN')}
+                紫色 {rangeTotals.purpleQuality.toLocaleString('zh-CN')}
               </span>
-              {monthTotals.radiant > 0 && (
+              {rangeTotals.radiant > 0 && (
                 <>
                   <span>·</span>
                   <span className="font-medium text-fuchsia-700 dark:text-fuchsia-300">
-                    焕彩 {monthTotals.radiant}
+                    焕彩 {rangeTotals.radiant}
                   </span>
                 </>
               )}
-              {monthTotals.gold > 0 && (
+              {rangeTotals.gold > 0 && (
                 <>
                   <span>·</span>
-                  <span>金边 {monthTotals.gold}</span>
+                  <span>金边 {rangeTotals.gold}</span>
                 </>
               )}
-              {monthTotals.newCatches > 0 && (
+              {rangeTotals.newCatches > 0 && (
                 <>
                   <span>·</span>
-                  <span>新图鉴 {monthTotals.newCatches}</span>
+                  <span>新图鉴 {rangeTotals.newCatches}</span>
                 </>
               )}
             </span>
           }
         />
         <Stat
-          label="本月抛竿与成功率"
+          label="区间抛竿与成功率"
           value={
             <>
-              {monthTotals.casts.toLocaleString('zh-CN')}{' '}
+              {rangeTotals.casts.toLocaleString('zh-CN')}{' '}
               <span className="text-xs font-normal text-text-secondary">竿</span>
             </>
           }
           detail={
-            monthTotals.casts > 0
-              ? `收竿率 ${monthTotals.catchRate}% · 跑鱼 ${monthTotals.escaped} · 超时 ${monthTotals.timeouts}`
-              : '本月暂无抛竿记录'
+            rangeTotals.casts > 0
+              ? `收竿率 ${rangeTotals.catchRate}% · 跑鱼 ${rangeTotals.escaped} · 超时 ${rangeTotals.timeouts}`
+              : '区间暂无抛竿记录'
           }
         />
         <Stat
-          label="本月钓鱼时长与效率"
-          value={formatDuration(monthTotals.durationSecs)}
+          label="区间钓鱼时长与效率"
+          value={formatDuration(rangeTotals.durationSecs)}
           detail={
-            monthTotals.cph > 0
-              ? `平均 ${monthTotals.cph} 条/小时 · 活跃 ${monthTotals.activeDays} 天`
-              : `本月活跃 ${monthTotals.activeDays} 天 · 进食 ${monthTotals.eats} 次`
+            rangeTotals.cph > 0
+              ? `平均 ${rangeTotals.cph} 条/小时 · 活跃 ${rangeTotals.activeDays} 天`
+              : `区间活跃 ${rangeTotals.activeDays} 天 · 进食 ${rangeTotals.eats} 次`
           }
         />
         <Stat
-          label={fishFilter === 'all' ? '本月高频鱼种' : `本月「${fishFilter}」`}
+          label={fishFilter === 'all' ? '区间高频鱼种' : `区间「${fishFilter}」`}
           value={
             fishFilter === 'all' ? (
-              monthTotals.topSpecies ? (
+              rangeTotals.topSpecies ? (
                 <span className="inline-flex items-center gap-1.5">
                   <FishRarityBadge
                     rarity={getFishRarity(
-                      monthTotals.topSpecies[0],
-                      knownFishRarity[monthTotals.topSpecies[0]],
+                      rangeTotals.topSpecies[0],
+                      knownFishRarity[rangeTotals.topSpecies[0]],
                     )}
                   />
-                  <span>{monthTotals.topSpecies[0]}</span>
+                  <span>{rangeTotals.topSpecies[0]}</span>
                   <span className="text-xs font-normal text-accent">
-                    ×{monthTotals.topSpecies[1]}
+                    ×{rangeTotals.topSpecies[1]}
                   </span>
                 </span>
               ) : (
@@ -689,7 +726,7 @@ export function FishingReportPanel({
             ) : (
               <span className="inline-flex items-center gap-1.5">
                 <FishRarityBadge rarity={getFishRarity(fishFilter, knownFishRarity[fishFilter])} />
-                <span>{monthTotals.filteredFishTotal.toLocaleString('zh-CN')}</span>
+                <span>{rangeTotals.filteredFishTotal.toLocaleString('zh-CN')}</span>
                 <span className="text-xs font-normal text-text-secondary">条</span>
               </span>
             )
@@ -743,7 +780,9 @@ export function FishingReportPanel({
                   <button
                     key={day}
                     type="button"
-                    onClick={() => setSelectedDay(day)}
+                    disabled={day >= todayKey}
+                    aria-label={day}
+                    onClick={() => openDay(day)}
                     className={clsx(
                       'relative flex h-14 flex-col justify-between rounded-lg border p-1.5 text-left transition-all',
                       isSelected
@@ -832,6 +871,7 @@ export function FishingReportPanel({
                   ['rare', '紫金'],
                   ['duration', '时长'],
                   ['rate', '效率'],
+                  ['success', '成功率'],
                 ] as const
               }
             />
@@ -862,13 +902,14 @@ export function FishingReportPanel({
                 )}
                 {metric === 'duration' && `${activeHoverVal.toLocaleString('zh-CN')} 分钟`}
                 {metric === 'rate' && `${activeHoverVal} 条/小时`}
+                {metric === 'success' && `${activeHoverVal}%`}
               </span>
             </div>
             <div
               className="flex h-44 items-end gap-1"
               onMouseLeave={() => setHoverDay(null)}
             >
-              {monthDays.map((day) => {
+              {rangeDays.map((day) => {
                 const val = dayMetricValue(daysMap[day], metric, fishFilter, knownFishRarity);
                 const heightPct = val > 0 ? Math.max(4, Math.round((val / chartPeak) * 100)) : 0;
                 const isSelected = day === selectedDay;
@@ -878,8 +919,8 @@ export function FishingReportPanel({
                     key={day}
                     type="button"
                     onMouseEnter={() => setHoverDay(day)}
-                    onClick={() => setSelectedDay(day)}
-                    title={`${day}：${val.toLocaleString('zh-CN')}`}
+                    onClick={() => openDay(day)}
+                    title={daysMap[day] ? `${day}：${val.toLocaleString('zh-CN')}` : `${day}：无记录`}
                     className="group flex h-full min-w-0 flex-1 flex-col justify-end"
                   >
                     <div
@@ -908,12 +949,12 @@ export function FishingReportPanel({
               })}
             </div>
             <div className="mt-1.5 flex gap-1 border-t border-border pt-1.5 text-[10px] tabular-nums text-text-muted">
-              {monthDays.map((day, idx) => {
+              {rangeDays.map((day, idx) => {
                 const dayNum = idx + 1;
-                const show = dayNum === 1 || dayNum % 5 === 0 || dayNum === monthDays.length;
+                const show = dayNum === 1 || dayNum % 5 === 0 || dayNum === rangeDays.length;
                 return (
-                  <span key={day} className="min-w-0 flex-1 text-center">
-                    {show ? dayNum : ''}
+                  <span key={day} className="min-w-0 flex-1 truncate text-center">
+                    {show ? day.slice(8) : ''}
                   </span>
                 );
               })}
@@ -921,6 +962,21 @@ export function FishingReportPanel({
           </div>
         </Card>
       </div>
+
+      <Card icon={Fish} title="区间鱼种分布">
+        {rangeTotals.species.length > 0 ? (
+          <ol className="chibi-rank chibi-distribution">
+            {rangeTotals.species.map(([name, count]) => (
+              <li key={name}>
+                <span>{name}</span>
+                <FishRarityBadge rarity={getFishRarity(name, knownFishRarity[name])} />
+                <meter aria-label={name} min={0} max={Math.max(rangeTotals.catches, count)} value={count} />
+                <strong>{count.toLocaleString('zh-CN')} 条</strong>
+              </li>
+            ))}
+          </ol>
+        ) : <p className="px-4 py-3 text-sm text-text-muted">所选范围暂无已识别鱼获</p>}
+      </Card>
 
       {/* 选中日渔获明细与流水 */}
       <Card
@@ -1145,6 +1201,7 @@ export function FishingReportPanel({
                               进行中
                             </span>
                           )}
+                          {session.status === 'rolled_over' && <span className="text-text-muted">06:00 已结转</span>}
                           {session.status === 'stopped' && (
                             <span className="rounded bg-bg-tertiary px-1.5 py-0.5 text-[10px] text-text-secondary">
                               {session.stop_reason || '手动停止'}

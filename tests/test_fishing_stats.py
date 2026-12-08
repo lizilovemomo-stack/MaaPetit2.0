@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -208,6 +210,41 @@ class FishingStatsLedgerTests(unittest.TestCase):
             self.assertEqual(totals["total_unidentified_catches"], 1)
             self.assertEqual(totals["fish"]["红衫鱼"]["count"], 1)
             self.assertEqual(totals["by_mode"]["coastal"]["catches"], 3)
+
+    def test_ongoing_session_splits_at_beijing_reset_without_double_counting(self) -> None:
+        for reset in ("2026-12-09T06:00:00+08:00", "2027-01-01T06:00:00+08:00"):
+            with self.subTest(reset=reset), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                start = datetime.fromisoformat(reset) - timedelta(seconds=5)
+                old_day = fs_mod.server_day_key(start)
+                new_day = fs_mod.server_day_key(start + timedelta(seconds=5))
+                with patch.object(fs_mod, "server_now", return_value=start) as clock:
+                    with patch.object(fs_mod.time, "monotonic", return_value=100) as mono:
+                        tracker = fs_mod.FishingSessionTracker("spot", root=root, min_flush_interval_s=0)
+                        tracker.record_catch("青鱼", casts=1)
+                        doc = json.loads(fs_mod.stats_path(root).read_text(encoding="utf-8"))
+                        self.assertEqual(list(doc["days"]), [old_day])
+
+                        clock.return_value = start + timedelta(seconds=5)
+                        mono.return_value = 105
+                        tracker.record_catch("东星斑", casts=2, is_radiant=True)
+                        self.assertTrue(tracker.flush(force=True))
+                        mono.return_value = 111
+                        clock.return_value = start + timedelta(seconds=11)
+                        tracker.finish(casts=2)
+
+                doc = json.loads(fs_mod.stats_path(root).read_text(encoding="utf-8"))
+                before, after = doc["days"][old_day], doc["days"][new_day]
+                self.assertEqual(before["fish"], {"青鱼": 1})
+                self.assertEqual(after["fish"], {"东星斑": 1})
+                self.assertEqual(before["summary"]["casts"], 1)
+                self.assertEqual(after["summary"]["casts"], 1)
+                self.assertEqual(before["summary"]["duration_secs"], 5)
+                self.assertEqual(after["summary"]["duration_secs"], 6)
+                self.assertEqual(before["sessions"][0]["status"], "rolled_over")
+                self.assertEqual(doc["totals"]["total_catches"], 2)
+                self.assertEqual(doc["totals"]["completed_sessions"], 1)
+                self.assertEqual(doc["totals"]["total_sessions"], 1)
 
     def test_empty_session_is_not_written(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

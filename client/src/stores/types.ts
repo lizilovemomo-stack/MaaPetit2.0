@@ -109,12 +109,6 @@ export type DownloadStatus = 'idle' | 'downloading' | 'completed' | 'failed';
 export type InstallStatus = 'idle' | 'installing' | 'completed' | 'failed';
 
 // 更新完成信息（重启后显示）
-export interface JustUpdatedInfo {
-  previousVersion: string;
-  newVersion: string;
-  releaseNote: string;
-  channel?: string;
-}
 
 // 全局快捷键注册失败信息
 export interface GlobalHotkeyError {
@@ -527,14 +521,9 @@ export interface AppState {
   showInstallConfirmModal: boolean;
   installStatus: InstallStatus;
   installError: string | null;
-  justUpdatedInfo: JustUpdatedInfo | null;
-  /** 自动安装待执行标记（由 tryAutoInstallUpdate 设置，InstallConfirmModal 消费） */
-  autoInstallPending: boolean;
   setShowInstallConfirmModal: (show: boolean) => void;
   setInstallStatus: (status: InstallStatus) => void;
   setInstallError: (error: string | null) => void;
-  setJustUpdatedInfo: (info: JustUpdatedInfo | null) => void;
-  setAutoInstallPending: (pending: boolean) => void;
   resetInstallState: () => void;
 
   // 最近关闭的实例

@@ -15,7 +15,6 @@ import {
   downloadUpdate,
   getUpdateSavePath,
   MIRRORCHYAN_ERROR_CODES,
-  savePendingUpdateInfo,
 } from '@/services/updateService';
 import { proxySettingsForUpdateDownload } from '@/services/proxyService';
 import { DownloadProgressBar, useOpenUpdateSettings } from './UpdateInfoCard';
@@ -84,18 +83,6 @@ export function UpdatePanel({ onClose, anchorRef }: UpdatePanelProps) {
         setDownloadSavePath(result.actualSavePath);
         setDownloadError(null);
         setDownloadStatus('completed');
-        // 保存待安装更新信息，以便下次启动时自动安装
-        savePendingUpdateInfo({
-          versionName: updateInfo.versionName,
-          releaseNote: updateInfo.releaseNote,
-          channel: updateInfo.channel,
-          downloadSavePath: result.actualSavePath,
-          fileSize: updateInfo.fileSize,
-          updateType: updateInfo.updateType,
-          downloadSource: updateInfo.downloadSource,
-          fullPackage: updateInfo.fullPackage,
-          timestamp: Date.now(),
-        });
       } else {
         setDownloadError(result.error || null);
         setDownloadStatus('failed');
@@ -114,20 +101,16 @@ export function UpdatePanel({ onClose, anchorRef }: UpdatePanelProps) {
     setDownloadError,
   ]);
 
-  // 自动下载已由 App.tsx 在检查更新后立即触发，此处不再重复处理
-
   // 打开更新详情/安装弹窗
   const handleOpenModal = useCallback(() => {
     setShowInstallConfirmModal(true);
     onClose(); // 关闭气泡
   }, [setShowInstallConfirmModal, onClose]);
 
-  // 打开模态框并自动开始安装
+  // 打开安装确认窗口
   const handleInstallNow = useCallback(() => {
     setShowInstallConfirmModal(true);
     onClose(); // 关闭气泡
-    // 设置一个标志让模态框自动开始安装
-    useAppStore.getState().setInstallStatus('installing');
   }, [setShowInstallConfirmModal, onClose]);
 
   // 跳转到设置页的更新分区去配置 CDK
