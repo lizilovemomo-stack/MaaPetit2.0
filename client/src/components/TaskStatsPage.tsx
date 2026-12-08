@@ -69,6 +69,7 @@ export function TaskStatsPage({ onClose, initialView = 'daily' }: {
   const [error, setError] = useState('');
   const inFlight = useRef(false);
   const requestId = useRef(0);
+  const previousLiveState = useRef(liveActive);
   const [accountKey, setAccountKey] = useState<string | null>(null);
   const [speciesQuery, setSpeciesQuery] = useState('');
   const [speciesSort, setSpeciesSort] = useState<'count' | 'rarity' | 'recent'>('count');
@@ -127,10 +128,13 @@ export function TaskStatsPage({ onClose, initialView = 'daily' }: {
   }, [loadStats, today]);
 
   useEffect(() => {
+    const taskFinished = previousLiveState.current && !liveActive;
+    previousLiveState.current = liveActive;
     if (!online) return;
     const refresh = () => {
       if (!document.hidden) void loadStats(true);
     };
+    if (taskFinished && !document.hidden) void loadStats();
     document.addEventListener('visibilitychange', refresh);
     const timer = liveActive ? window.setInterval(refresh, 5000) : undefined;
     return () => {

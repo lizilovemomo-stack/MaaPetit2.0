@@ -31,6 +31,7 @@ jobs:
       - name: Test and package
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           pnpm --dir client install --frozen-lockfile
           pnpm --dir client test
           pnpm --dir client build
