@@ -42,3 +42,18 @@ jobs:
           path: artifacts/MaaPetit-Chibi-*
           if-no-files-found: error
           retention-days: 30
+      - name: Smoke test the packaged desktop client
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $zip = Get-ChildItem artifacts -Filter '*-win-x86_64.zip' | Select-Object -First 1
+          if (!$zip) { throw "Missing packaged Windows ZIP" }
+          $smokeDir = Join-Path $env:RUNNER_TEMP 'maapetit-chibi-smoke'
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $smokeDir
+          $exe = Get-ChildItem $smokeDir -Filter MaaPetit.exe -Recurse | Select-Object -First 1
+          if (!$exe) { throw "Missing MaaPetit.exe in ZIP" }
+          $expected = (Get-Content client/package.json -Raw | ConvertFrom-Json).version
+          if ($exe.VersionInfo.ProductVersion -ne $expected) {
+            throw "Unexpected executable version: $($exe.VersionInfo.ProductVersion)"
+          }
+          node scripts/chibi_startup_smoke.mjs $exe.FullName
