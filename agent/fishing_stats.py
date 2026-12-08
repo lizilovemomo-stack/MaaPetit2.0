@@ -337,6 +337,7 @@ def _recompute_totals(days: dict[str, dict]) -> dict:
     active_days = 0
     first_at: str | None = None
     best_cph = 0.0
+    seen_sessions: set[str] = set()
 
     for day_key in sorted(days.keys()):
         day_doc = days.get(day_key)
@@ -374,7 +375,12 @@ def _recompute_totals(days: dict[str, dict]) -> dict:
             duration = max(0, int(entry.get("duration_secs") or 0))
             status = str(entry.get("status") or "completed")
 
-            totals["total_sessions"] += 1
+            session_id = entry.get("session_id")
+            first_segment = not isinstance(session_id, str) or session_id not in seen_sessions
+            if isinstance(session_id, str):
+                seen_sessions.add(session_id)
+            if first_segment:
+                totals["total_sessions"] += 1
             if status == "completed":
                 totals["completed_sessions"] += 1
             totals["total_casts"] += casts
@@ -397,7 +403,8 @@ def _recompute_totals(days: dict[str, dict]) -> dict:
 
             stamp = entry.get("ended_at") or entry.get("updated_at") or started
             bucket = by_mode.setdefault(mode, _empty_mode_bucket())
-            bucket["sessions"] += 1
+            if first_segment:
+                bucket["sessions"] += 1
             if status == "completed":
                 bucket["completed"] += 1
             bucket["casts"] += casts

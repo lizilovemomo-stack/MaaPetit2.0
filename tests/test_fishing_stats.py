@@ -244,6 +244,7 @@ class FishingStatsLedgerTests(unittest.TestCase):
                 self.assertEqual(before["sessions"][0]["status"], "rolled_over")
                 self.assertEqual(doc["totals"]["total_catches"], 2)
                 self.assertEqual(doc["totals"]["completed_sessions"], 1)
+                self.assertEqual(doc["totals"]["total_sessions"], 1)
 
     def test_empty_session_is_not_written(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

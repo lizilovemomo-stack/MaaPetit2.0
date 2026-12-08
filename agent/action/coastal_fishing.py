@@ -2915,6 +2915,7 @@ class CoastalFishingAction(CustomAction):
                                 else:
                                     if outcome != "cancelled":
                                         casts += 1
+                                        stats_tracker.sync(casts=casts, eats=eats)
                                     if outcome == "stopped" or runtime.stopped:
                                         return False
                                     aim_extra_meta = {
@@ -2942,6 +2943,7 @@ class CoastalFishingAction(CustomAction):
                                         escaped += 1
                                     else:
                                         misses += 1
+                                    stats_tracker.sync(escaped=escaped, timeouts=misses)
                                     submit_aim_samples(
                                         sampler,
                                         aim_res,
@@ -3026,10 +3028,12 @@ class CoastalFishingAction(CustomAction):
                                 stats_tracker.flush(force=True)
                             elif outcome == "escaped":
                                 escaped += 1
+                                stats_tracker.sync(escaped=escaped)
                                 # Fish swam away: brief cooldown so if it is still nearby we can re-aim quickly.
                                 skip_fish_until = task_time.monotonic() + 0.45
                             else:
                                 misses += 1
+                                stats_tracker.sync(timeouts=misses)
                                 skip_fish_until = task_time.monotonic() + 1.8
 
                             # Restore coastline yaw & top-down pitch after catch animation before resuming patrol.

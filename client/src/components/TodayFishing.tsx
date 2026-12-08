@@ -7,6 +7,7 @@ import { countFishMapByRarity, getFishRarity } from '@/utils/fishRarity';
 import { FishRarityBadge, RadiantBadge, formatDateTime, formatDuration, type FishingDayDoc } from './FishingReportPanel';
 
 const number = new Intl.NumberFormat('zh-CN');
+const anomalyPattern = /异常|超时|无法|中断|失败|停止|timeout|failed|interrupted/i;
 const warningPattern = /钓鱼|抛竿|咬钩|提竿|收竿|巡逻|绕桥|fishing/i;
 
 export function TodayFishing({ day, doc, available, compact = false }: {
@@ -17,7 +18,8 @@ export function TodayFishing({ day, doc, available, compact = false }: {
 }) {
   const logs = useAppStore((state) => compact ? undefined : state.instanceLogs);
   const issues = useMemo(() => Object.values(logs ?? {}).flat()
-    .filter((log) => (log.type === 'error' || log.type === 'warning') &&
+    .filter((log) => (log.type === 'error' || log.type === 'warning' ||
+      (log.type === 'agent' && anomalyPattern.test(log.message))) &&
       petitServerDayKey(log.timestamp.getTime()) === day && warningPattern.test(log.message))
     .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime()).slice(0, 8), [day, logs]);
 

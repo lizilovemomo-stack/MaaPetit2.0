@@ -373,6 +373,7 @@ class FishingAction(CustomAction):
                         continue
                     runtime.log(f"第 {idx} 竿检测到已处于抛竿状态，直接等待咬钩。", detail=True)
                     casts += 1
+                    stats_tracker.sync(casts=casts, eats=eats)
                 else:
                     if aim_enabled:
                         used_coastal_detector = False
@@ -508,12 +509,14 @@ class FishingAction(CustomAction):
                             break
                         _flush_cast_samples("cast_unconfirmed")
                         casts += 1
+                        stats_tracker.sync(casts=casts, eats=eats)
                         cast_cancels += 1
                         runtime.log(f"第 {idx} 竿未确认进入钓鱼状态，重试抛竿。", detail=True)
                         runtime.sleep(0.6)
                         continue
 
                     casts += 1
+                    stats_tracker.sync(casts=casts, eats=eats)
 
                 # ── Stage 2: Wait for golden hook bite icon ─────────────────────────
                 bite_deadline = task_time.monotonic() + bite_timeout
@@ -586,6 +589,7 @@ class FishingAction(CustomAction):
                 if bite_hit is None and not early_dialogue:
                     exhausted_recoveries = 0
                     bite_timeouts += 1
+                    stats_tracker.sync(timeouts=bite_timeouts + reel_failures)
                     _flush_cast_samples("bite_timeout")
                     runtime.log(f"第 {idx} 竿等待 {bite_timeout:.0f}s 未检测到咬钩图标，收竿重抛。", detail=True)
                     runtime.diagnostic("fishing_bite_timeout", f"第 {idx} 竿等待咬钩超时")
@@ -733,10 +737,12 @@ class FishingAction(CustomAction):
                 elif reel_outcome == "focus_lost":
                     _flush_cast_samples(reel_outcome)
                     reel_failures += 1
+                    stats_tracker.sync(timeouts=bite_timeouts + reel_failures)
                     runtime.log(f"第 {idx} 竿收线期间游戏窗口不可捕获或已最小化，已安全松开左键。", detail=True)
                 else:
                     _flush_cast_samples(reel_outcome)
                     reel_failures += 1
+                    stats_tracker.sync(timeouts=bite_timeouts + reel_failures)
                     runtime.log(f"第 {idx} 竿收线超过 {reel_timeout:.0f}s，已安全松开左键。", detail=True)
                     runtime.diagnostic("fishing_reel_timeout", f"第 {idx} 竿收线超时（红线控线 {red_pauses} 次）")
 

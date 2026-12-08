@@ -1256,6 +1256,8 @@ class BazaarBridgeFishingAction(CustomAction):
                         break
                 else:
                     casts_added += 1
+                    if stats_tracker is not None:
+                        stats_tracker.sync(casts=casts + casts_added)
                     if recast_used or outcome not in ("escaped", "miss") or recovery_frame is None:
                         break
                     refreshed = reacquire_nearby_fish(
@@ -1337,11 +1339,17 @@ class BazaarBridgeFishingAction(CustomAction):
                 if stats is not None and target.is_gold:
                     stats["gold_catches"] += 1
                 if stats_tracker is not None:
+                    stats_tracker.sync(
+                        catches=catches + catches_added,
+                        gold_catches=int(stats["gold_catches"]) if stats is not None else None,
+                        fish=harvest_counts,
+                    )
                     stats_tracker.note_catch_rarity(c_name, c_rarity)
                     if getattr(self, "_last_catch_radiant", False):
                         stats_tracker.note_catch_radiant(c_name)
                     if getattr(self, "_last_catch_new", False):
                         stats_tracker.new_catches += 1
+                    stats_tracker.flush(force=True)
                 consecutive_misses = 0
             else:
                 if stats is not None:
