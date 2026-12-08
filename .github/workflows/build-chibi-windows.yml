@@ -1,0 +1,44 @@
+name: MaaPetit Chibi Windows x64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [custom/v0.2.0-chibi]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12.10'
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: client/package.json
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: client/src-tauri
+      - name: Test and package
+        shell: pwsh
+        run: |
+          pnpm --dir client install --frozen-lockfile
+          pnpm --dir client test
+          pnpm --dir client build
+          cargo test --manifest-path client/src-tauri/Cargo.toml --lib --locked official_archive
+          ./scripts/build.ps1 -Action Package
+      - uses: actions/upload-artifact@v6
+        with:
+          name: MaaPetit-Chibi-Windows-x64
+          path: artifacts/MaaPetit-Chibi-*
+          if-no-files-found: error
+          retention-days: 30

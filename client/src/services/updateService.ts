@@ -2,19 +2,16 @@
 // API 文档: https://github.com/MirrorChyan/docs
 
 import type { DownloadProgress, UpdateInfo } from '@/stores/appStore';
-import type { FullUpdatePackage, GitHubFetchError } from '@/stores/types';
+import type { GitHubFetchError } from '@/stores/types';
 import { useAppStore } from '@/stores/appStore';
 import type { ProxySettings, UpdateChannel } from '@/types/config';
 import { loggers } from '@/utils/logger';
 import { getCacheDir, joinPath } from '@/utils/paths';
 import { invoke } from '@tauri-apps/api/core';
-import { dirname } from '@tauri-apps/api/path';
-import { exists } from '@tauri-apps/plugin-fs';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
-import { openPath, openUrl } from '@tauri-apps/plugin-opener';
+import { openUrl } from '@tauri-apps/plugin-opener';
 import * as semver from 'semver';
 
-import { backupConfigBeforeUpdate } from './configService';
 import { downloadWithProxy } from './proxyService';
 
 const log = loggers.app;
@@ -24,21 +21,6 @@ let isDownloading = false;
 // 下载是否被用户主动取消
 let downloadCancelled = false;
 let downloadGeneration = 0;
-// 安装互斥锁，防止并发 installUpdate 导致目录竞争
-let isInstalling = false;
-
-/**
- * 将文件移动到 cache/old 文件夹（调用 Rust 端统一实现）
- */
-async function moveToOldFolder(filePath: string): Promise<void> {
-  try {
-    await invoke('move_file_to_old', { filePath });
-    log.info(`已移动到 cache/old: ${filePath}`);
-  } catch (error) {
-    log.warn(`移动文件到 cache/old 失败: ${filePath}`, error);
-  }
-}
-
 /**
  * 取消当前正在进行的下载
  * @returns 是否成功取消（如果没有正在进行的下载则返回 false）
@@ -854,6 +836,7 @@ export async function downloadUpdate(
 }
 
 export interface CheckAndDownloadOptions extends CheckUpdateOptions {
+  fullArchiveOnly?: boolean;
   githubUrl?: string;
   proxyUrl?: string; // 代理 URL，用于 GitHub API 请求
   projectName?: string; // 项目名称，用于 GitHub API 失败时拼接直接下载链接
@@ -909,12 +892,14 @@ async function checkGitHubUpdate(
     .sort((a, b) => compareVersions(b.tag_name, a.tag_name));
 
   for (const release of candidates) {
-    const asset = await matchGitHubAsset(release.assets);
+    const asset = options.fullArchiveOnly
+      ? release.assets.find(({ name }) => name === `MaaPetit-v${release.tag_name.replace(/^v/i, '')}-win-x86_64.zip`)
+      : await matchGitHubAsset(release.assets);
     if (!asset) continue;
     const hasUpdate = compareVersions(release.tag_name, currentVersion) > 0;
     const version = release.tag_name.replace(/^v/i, '');
     const baseVersion = currentVersion.replace(/^v/i, '');
-    const patch = hasUpdate && asset.name === `MaaPetit-v${version}-win-x86_64.zip`
+    const patch = !options.fullArchiveOnly && hasUpdate && asset.name === `MaaPetit-v${version}-win-x86_64.zip`
       ? release.assets.find((item) => item.name === `MaaPetit-v${version}-from-v${baseVersion}.patch.zip`
         && (asset.size === 0 || (item.size > 0 && item.size < asset.size)))
       : undefined;
@@ -1068,396 +1053,8 @@ export async function getUpdateSavePath(filename?: string): Promise<string> {
 // ============================================================================
 
 // changes.json 结构（增量包标识）
-interface ChangesJson {
-  maapetit_patch?: number;
-  added: string[];
-  deleted: string[];
-  modified: string[];
-  deleted_dir: string[];
-}
-
-export interface InstallUpdateOptions {
-  zipPath: string; // 下载的更新包路径
-  targetDir: string; // 目标安装目录
-  newVersion: string; // 新版本号（用于兜底时创建文件夹）
-  projectName?: string; // 项目名称（用于备份配置文件）
-  fullPackage?: FullUpdatePackage;
-  updateType?: 'incremental' | 'full';
-  onProgress?: (stage: string, detail?: string) => void;
-}
-
-/**
- * 判断文件是否为可执行安装程序（exe/dmg），这类文件应直接打开而非解压
- */
-export function isExecutableInstaller(filePath: string): boolean {
-  const lower = filePath.toLowerCase();
-  return lower.endsWith('.exe') || lower.endsWith('.dmg');
-}
-
-/**
- * 安装更新包
- * 1. 如果是 exe/dmg 文件，直接打开（调用系统默认程序）
- * 2. 否则解压更新包（支持 zip/tar.gz/tgz）
- * 3. 检查是否为增量包（存在 changes.json）
- * 4. 增量包：删除 deleted 文件，复制覆盖
- * 5. 全量包：删除同名文件夹，复制覆盖
- * 6. 清理临时文件
- * 7. 如果失败，尝试兜底：创建 v版本号 文件夹
- */
-export async function installUpdate(options: InstallUpdateOptions): Promise<boolean> {
-  if (isInstalling) {
-    log.warn('installUpdate: 已有安装正在进行，跳过重复调用');
-    return false;
-  }
-  isInstalling = true;
-
-  try {
-    return await installUpdatePackage(options);
-  } finally {
-    isInstalling = false;
-  }
-}
-
-async function installUpdatePackage(options: InstallUpdateOptions): Promise<boolean> {
-  const { zipPath, targetDir, newVersion, projectName, onProgress } = options;
-
-  log.info(`开始安装更新: ${zipPath} -> ${targetDir}`);
-
-  await backupConfigBeforeUpdate(targetDir, projectName);
-
-  // 对于 exe/dmg 文件，直接打开而不是解压
-  if (isExecutableInstaller(zipPath)) {
-    log.info(`检测到可执行安装程序，直接打开: ${zipPath}`);
-    onProgress?.('opening', zipPath);
-
-    try {
-      // 在 Unix 系统上设置执行权限（Windows 上此调用无操作）
-      await invoke('set_executable', { filePath: zipPath });
-
-      await openPath(zipPath);
-      log.info('已打开安装程序');
-      onProgress?.('done');
-      return true;
-    } catch (error) {
-      log.error('打开安装程序失败:', error);
-      throw error;
-    }
-  }
-
-  // 生成临时解压目录
-  const extractDir = joinPath(await dirname(zipPath), 'update_extract');
-  let isIncremental = options.updateType === 'incremental' || /\.patch\.zip$/i.test(zipPath);
-
-  try {
-    // 先清理上次可能残留的解压目录，避免历史文件混入本次更新
-    await invoke('cleanup_extract_dir', { extractDir }).catch(() => {});
-
-    // 1. 解压更新包
-    onProgress?.('extracting', zipPath);
-    log.info(`解压更新包到: ${extractDir}`);
-
-    await invoke('extract_zip', {
-      zipPath,
-      destDir: extractDir,
-    });
-
-    // 2. 检查是否为增量包
-    onProgress?.('checking', 'changes.json');
-    log.info('检查更新包类型...');
-
-    const changesJson = await invoke<ChangesJson | null>('check_changes_json', {
-      extractDir,
-    });
-
-    if (changesJson) {
-      isIncremental = true;
-      // 增量更新
-      log.info(
-        `增量更新: deleted=${changesJson.deleted.length}, added=${
-          changesJson.added.length
-        }, modified=${changesJson.modified.length}`,
-      );
-      onProgress?.('applying', 'incremental');
-
-      if (changesJson.maapetit_patch === 1) {
-        await invoke('apply_project_patch', { extractDir, targetDir, newVersion });
-      } else if (/\.patch\.zip$/i.test(zipPath)) {
-        throw new Error('增量包缺少版本和文件校验信息');
-      } else {
-        await invoke('apply_incremental_update', {
-          extractDir, targetDir, deletedFiles: changesJson.deleted,
-          deletedDirs: changesJson.deleted_dir,
-        });
-      }
-    } else {
-      if (isIncremental) throw new Error('增量包缺少 changes.json');
-      // 全量更新
-      log.info('全量更新');
-      onProgress?.('applying', 'full');
-
-      await invoke('apply_full_update', {
-        extractDir,
-        targetDir,
-      });
-    }
-
-    // 3. 清理临时文件
-    onProgress?.('cleanup');
-    log.info('清理临时文件...');
-
-    await invoke('cleanup_extract_dir', { extractDir }).catch((error) => {
-      log.warn('清理解压目录失败:', error);
-    });
-
-    // 将下载的 zip 文件移动到 old 文件夹
-    await moveToOldFolder(zipPath);
-
-    // 清理更新残留产物：target_dir/changes.json 和 cache/*.downloading
-    const cacheDir = await getCacheDir();
-    await invoke('cleanup_update_artifacts', { targetDir, cacheDir }).catch((e) => {
-      log.warn('清理更新残留产物失败（忽略）:', e);
-    });
-
-    log.info('更新安装完成');
-    onProgress?.('done');
-
-    return true;
-  } catch (error) {
-    log.error('更新安装失败:', error);
-
-    if (isIncremental) {
-      // A patch alone is not a runnable application. Recover using the full
-      // archive, including when the baseline changed after it was downloaded.
-      await invoke('cleanup_extract_dir', { extractDir }).catch(() => {});
-      const state = useAppStore.getState();
-      let full = options.fullPackage;
-      // Mirror酱 uses ordinary archive names for patches. Resolve a complete
-      // package only when recovery is needed, without delaying its download.
-      if (!full && state.projectInterface?.github) {
-        try {
-          full = await getGitHubDownloadUrl({
-            githubUrl: state.projectInterface.github,
-            targetVersion: newVersion,
-            proxyUrl: state.proxySettings?.url,
-            projectName: state.projectInterface.name,
-          }) || undefined;
-        } catch {
-          log.warn('完整更新包查询失败');
-        }
-      }
-      if (!full) throw error;
-      log.warn('增量更新未完成，切换完整包:', error);
-      onProgress?.('downloadingFull');
-      const fullPath = await getUpdateSavePath(full.filename);
-      const result = await downloadUpdate({
-        url: full.url, savePath: fullPath, totalSize: full.size,
-        proxySettings: state.proxySettings,
-      });
-      if (!result.success) throw new Error('完整更新包下载失败，请重新检查更新');
-      state.setDownloadSavePath(result.actualSavePath);
-      if (state.updateInfo) state.setUpdateInfo({
-        ...state.updateInfo, updateType: 'full', fileSize: full.size,
-        filename: full.filename, downloadUrl: full.url, fullPackage: undefined,
-        downloadSource: 'github', sha256: undefined,
-      });
-      savePendingUpdateInfo({
-        versionName: newVersion, releaseNote: state.updateInfo?.releaseNote || '',
-        channel: state.updateInfo?.channel, downloadSavePath: result.actualSavePath,
-        fileSize: full.size, updateType: 'full', downloadSource: 'github', timestamp: Date.now(),
-      });
-      return installUpdatePackage({
-        ...options, zipPath: result.actualSavePath, fullPackage: undefined, updateType: 'full',
-      });
-    }
-
-    // 兜底逻辑：尝试将新文件解压到 v版本号 文件夹
-    try {
-      log.info('尝试兜底更新...');
-      onProgress?.('fallback', newVersion);
-
-      const fallbackDir = await invoke<string>('fallback_update', {
-        extractDir,
-        targetDir,
-        newVersion,
-      });
-
-      log.info(`兜底更新成功，新文件已解压到: ${fallbackDir}`);
-
-      // 清理临时解压目录
-      await invoke('cleanup_extract_dir', { extractDir }).catch(() => {});
-      // 清理下载的 zip 文件
-      await moveToOldFolder(zipPath);
-
-      // 抛出特殊错误，告知用户可以使用兜底文件夹
-      throw new FallbackUpdateError(
-        `更新失败，但已将新版本文件解压到 ${fallbackDir}，您可以临时使用该文件夹中的程序`,
-        fallbackDir,
-      );
-    } catch (fallbackError) {
-      // 如果是兜底错误，直接抛出
-      if (fallbackError instanceof FallbackUpdateError) {
-        throw fallbackError;
-      }
-
-      log.error('兜底更新也失败:', fallbackError);
-
-      // 尝试清理临时目录
-      await invoke('cleanup_extract_dir', { extractDir }).catch(() => {});
-
-      throw error; // 抛出原始错误
-    }
-  }
-}
-
-/**
- * 兜底更新错误，包含兜底文件夹路径
- */
-export class FallbackUpdateError extends Error {
-  public readonly fallbackDir: string;
-
-  constructor(message: string, fallbackDir: string) {
-    super(message);
-    this.name = 'FallbackUpdateError';
-    this.fallbackDir = fallbackDir;
-  }
-}
-
-// 更新完成信息存储 key
-const UPDATE_COMPLETE_STORAGE_KEY = 'mxu-update-complete';
-// 待安装更新信息存储 key
-const PENDING_UPDATE_STORAGE_KEY = 'mxu-pending-update';
-
-/**
- * 更新完成后的信息（用于重启后显示）
- */
-export interface UpdateCompleteInfo {
-  previousVersion: string;
-  newVersion: string;
-  releaseNote: string;
-  channel?: string;
-  timestamp: number;
-  /**
-   * 是否需要验证版本（用于 exe/dmg 安装程序场景）
-   * - true: 需要验证当前版本是否已更新到 newVersion，未更新则忽略
-   * - false/undefined: 直接显示更新完成弹窗
-   */
-  requireVersionCheck?: boolean;
-}
-
-/**
- * 待安装的更新信息（下载完成后保存，用于下次启动时自动安装）
- */
-export interface PendingUpdateInfo {
-  versionName: string;
-  releaseNote: string;
-  channel?: string;
-  downloadSavePath: string;
-  fileSize?: number;
-  updateType?: 'incremental' | 'full';
-  downloadSource?: 'mirrorchyan' | 'github';
-  fullPackage?: FullUpdatePackage;
-  timestamp: number;
-}
-
-/**
- * 保存更新完成信息到本地存储
- */
-export function saveUpdateCompleteInfo(info: UpdateCompleteInfo): void {
-  try {
-    localStorage.setItem(UPDATE_COMPLETE_STORAGE_KEY, JSON.stringify(info));
-    log.info('已保存更新完成信息');
-  } catch (error) {
-    log.warn('保存更新完成信息失败:', error);
-  }
-}
-
-/**
- * 读取并清除更新完成信息
- */
-export function consumeUpdateCompleteInfo(): UpdateCompleteInfo | null {
-  try {
-    const data = localStorage.getItem(UPDATE_COMPLETE_STORAGE_KEY);
-    if (!data) return null;
-
-    // 读取后立即清除
-    localStorage.removeItem(UPDATE_COMPLETE_STORAGE_KEY);
-
-    const info = JSON.parse(data) as UpdateCompleteInfo;
-    log.info('已读取更新完成信息:', info.newVersion);
-    return info;
-  } catch (error) {
-    log.warn('读取更新完成信息失败:', error);
-    localStorage.removeItem(UPDATE_COMPLETE_STORAGE_KEY);
-    return null;
-  }
-}
-
-/**
- * 保存待安装更新信息到本地存储（下载完成后调用）
- */
-export function savePendingUpdateInfo(info: PendingUpdateInfo): void {
-  try {
-    localStorage.setItem(PENDING_UPDATE_STORAGE_KEY, JSON.stringify(info));
-    log.info('已保存待安装更新信息:', info.versionName);
-  } catch (error) {
-    log.warn('保存待安装更新信息失败:', error);
-  }
-}
-
-/**
- * 读取待安装更新信息（不自动清除，需要手动调用 clearPendingUpdateInfo）
- * 如果更新包文件已被删除，会自动清除待安装信息并返回 null
- */
-export async function getPendingUpdateInfo(
-  currentVersion?: string,
-): Promise<PendingUpdateInfo | null> {
-  try {
-    const data = localStorage.getItem(PENDING_UPDATE_STORAGE_KEY);
-    if (!data) return null;
-
-    const info = JSON.parse(data) as PendingUpdateInfo;
-
-    if (
-      currentVersion &&
-      info.versionName &&
-      compareVersions(info.versionName, currentVersion) <= 0
-    ) {
-      log.info(
-        `当前版本 (${currentVersion}) 已不低于待安装版本 (${info.versionName})，清除待安装更新信息`,
-      );
-      localStorage.removeItem(PENDING_UPDATE_STORAGE_KEY);
-      if (info.downloadSavePath && (await exists(info.downloadSavePath))) {
-        await moveToOldFolder(info.downloadSavePath);
-      }
-      return null;
-    }
-
-    // 检查更新包文件是否仍然存在
-    if (info.downloadSavePath && !(await exists(info.downloadSavePath))) {
-      log.info('更新包文件已被删除，清除待安装更新信息:', info.downloadSavePath);
-      localStorage.removeItem(PENDING_UPDATE_STORAGE_KEY);
-      return null;
-    }
-
-    log.info('检测到待安装更新:', info.versionName);
-    return info;
-  } catch (error) {
-    log.warn('读取待安装更新信息失败:', error);
-    localStorage.removeItem(PENDING_UPDATE_STORAGE_KEY);
-    return null;
-  }
-}
-
-/**
- * 清除待安装更新信息（安装完成或用户取消后调用）
- */
-export function clearPendingUpdateInfo(): void {
-  try {
-    localStorage.removeItem(PENDING_UPDATE_STORAGE_KEY);
-    log.info('已清除待安装更新信息');
-  } catch (error) {
-    log.warn('清除待安装更新信息失败:', error);
-  }
+export function installOfficialArchive(zipPath: string): Promise<string> {
+  return invoke<string>('install_official_archive', { zipPath });
 }
 
 /**

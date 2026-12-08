@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import clsx from 'clsx';
@@ -37,6 +37,9 @@ import {
   type FishRarity,
 } from '@/utils/fishRarity';
 import { Segmented } from './ui/FeaturePage';
+import { TodayFishing } from './TodayFishing';
+import { useGameDay } from '@/hooks/useGameDay';
+import { useBackendOnline } from '@/hooks/useBackendOnline';
 
 const MODE_ORDER: readonly FishingMode[] = ['coastal', 'bazaar_bridge', 'spot', 'assist'];
 type SpeciesRarityFilter = 'all' | 'rare' | 'gold' | 'purple' | 'radiant';
@@ -49,41 +52,56 @@ function companionDays(firstIso?: string | null, activeDaysCount = 0): number {
   return Math.max(1, activeDaysCount, diffDays);
 }
 
-export function TaskStatsPage({ onClose }: { onClose: () => void }) {
+export function TaskStatsPage({ onClose, initialView = 'daily' }: {
+  onClose: () => void;
+  initialView?: 'daily' | 'history';
+}) {
   const anyTaskRunning = useAppStore((state) => state.instances.some((inst) => inst.isRunning));
   const assistRunning = useExplorationStore((state) => state.enabled && state.status === 'running');
-  const liveActive = anyTaskRunning || assistRunning;
+  const online = useBackendOnline();
+  const liveActive = online && (anyTaskRunning || assistRunning);
+  const today = useGameDay();
 
-  const [activeTab, setActiveTab] = useState<'daily' | 'overview'>('daily');
-  const [data, setData] = useState<FishingStatsResponse | null>(null);
+  const [activeTab, setActiveTab] = useState<'daily' | 'history' | 'overview'>(initialView);
+  const [response, setData] = useState<FishingStatsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [clearing, setClearing] = useState(false);
   const [error, setError] = useState('');
+  const inFlight = useRef(false);
+  const requestId = useRef(0);
+  const [accountKey, setAccountKey] = useState<string | null>(null);
   const [speciesQuery, setSpeciesQuery] = useState('');
   const [speciesSort, setSpeciesSort] = useState<'count' | 'rarity' | 'recent'>('count');
   const [speciesRarityFilter, setSpeciesRarityFilter] = useState<SpeciesRarityFilter>('all');
 
+  const data = accountKey && accountKey !== response?.selected_key ? null : response;
+
   const loadStats = useCallback(async (silent = false) => {
+    if (silent && inFlight.current) return;
+    const request = ++requestId.current;
+    inFlight.current = true;
     if (!silent) setLoading(true);
     try {
+      const query = accountKey ? `?accountKey=${encodeURIComponent(accountKey)}` : '';
       const res = isTauri()
-        ? await invoke<FishingStatsResponse>('get_fishing_stats', { accountKey: null })
-        : await apiGet<FishingStatsResponse>('/fishing-stats');
-      setData(res);
-      setError('');
+        ? await invoke<FishingStatsResponse>('get_fishing_stats', { accountKey })
+        : await apiGet<FishingStatsResponse>(`/fishing-stats${query}`);
+      if (request === requestId.current) { setData(res); setError(''); }
     } catch (err) {
-      setError(String(err));
+      if (request === requestId.current) setError(String(err));
     } finally {
-      if (!silent) setLoading(false);
+      if (request === requestId.current) { inFlight.current = false; setLoading(false); }
     }
-  }, []);
+  }, [accountKey]);
 
   const handleClear = useCallback(async () => {
     setClearing(true);
     try {
       const res = isTauri()
-        ? await invoke<FishingStatsResponse>('clear_fishing_stats', { accountKey: null })
-        : await apiPost<FishingStatsResponse>('/fishing-stats/clear', {});
+        ? await invoke<FishingStatsResponse>('clear_fishing_stats', { accountKey })
+        : await apiPost<FishingStatsResponse>(
+          accountKey ? `/fishing-stats/clear?accountKey=${encodeURIComponent(accountKey)}` : '/fishing-stats/clear', {},
+        );
       setData(res);
       setError('');
       toast.success('已清空本地钓鱼统计');
@@ -92,28 +110,34 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
     } finally {
       setClearing(false);
     }
-  }, []);
+  }, [accountKey]);
 
   useEffect(() => {
     void loadStats();
     if (!isTauri()) return;
     let dispose: (() => void) | undefined;
+    let mounted = true;
     void listen('fishing-stats-changed', () => {
-      void loadStats(true);
+      if (!document.hidden) void loadStats(true);
     }).then((fn) => {
-      dispose = fn;
-    });
-    return () => dispose?.();
-  }, [loadStats]);
+      if (mounted) dispose = fn;
+      else fn();
+    }).catch(() => {});
+    return () => { mounted = false; dispose?.(); };
+  }, [loadStats, today]);
 
-  // 钓鱼任务或常驻辅助运行中时每 5 秒轻量刷新一次，实时展示最新渔获
   useEffect(() => {
-    if (!liveActive) return;
-    const timer = window.setInterval(() => {
-      void loadStats(true);
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [liveActive, loadStats]);
+    if (!online) return;
+    const refresh = () => {
+      if (!document.hidden) void loadStats(true);
+    };
+    document.addEventListener('visibilitychange', refresh);
+    const timer = liveActive ? window.setInterval(refresh, 5000) : undefined;
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      if (timer !== undefined) window.clearInterval(timer);
+    };
+  }, [liveActive, loadStats, online]);
 
   const totals = data?.stats?.totals;
   const totalCatches = totals?.total_catches ?? 0;
@@ -246,7 +270,7 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
   return (
     <div className="flex flex-1 min-h-0 flex-col overflow-hidden bg-bg-primary text-text-primary">
       {/* 页面顶栏 */}
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-bg-secondary px-4">
+      <div className="chibi-stats-header">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -257,11 +281,11 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
             <ArrowLeft className="h-5 w-5 text-text-secondary" />
           </button>
           <BarChart3 className="h-5 w-5 text-accent" />
-          <h1 className="text-base font-semibold text-text-primary">运行统计与渔获日报</h1>
+          <h1 className="text-base font-bold text-text-primary">运行统计与渔获日报</h1>
           {liveActive && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
-              实时同步中
+              <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+              运行中
             </span>
           )}
         </div>
@@ -272,12 +296,13 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
             onChange={setActiveTab}
             options={
               [
-                ['daily', '渔获日报'],
+                ['daily', '今日概览'],
+                ['history', '历史记录'],
                 ['overview', '累计总览'],
               ] as const
             }
           />
-          {activeTab === 'overview' && (
+          {activeTab !== 'history' && (
             <button
               type="button"
               onClick={() => void loadStats()}
@@ -291,8 +316,26 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
       </div>
 
       {/* 主滚动区域 */}
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex-1 overflow-y-auto px-3 py-4 sm:p-6">
+        <div className="mx-auto max-w-5xl space-y-2">
+          {(response?.accounts.length ?? 0) > 1 && (
+            <label className="mb-3 inline-flex flex-wrap items-center gap-2 text-sm">
+              统计账号
+              <select className="rounded-lg border border-border bg-bg-secondary px-2 py-1"
+                value={accountKey ?? response?.selected_key}
+                onChange={(event) => setAccountKey(event.target.value)}>
+                {response?.accounts.map((account) => <option key={account.key} value={account.key}>{account.label}</option>)}
+              </select>
+            </label>
+          )}
+          {!online && <p role="status" className="text-sm text-warning">连接中断或尚未建立。已显示的统计可能过时。</p>}
+          {activeTab === 'daily' && error && <p role="alert" className="text-sm text-error">{error}</p>}
+        </div>
         {activeTab === 'daily' ? (
+          <div className="mx-auto max-w-5xl">
+            <TodayFishing day={today} doc={data?.stats.days[today]} available={!!data} />
+          </div>
+        ) : activeTab === 'history' ? (
           <div className="mx-auto max-w-5xl">
             <FishingReportPanel
               data={data}

@@ -110,7 +110,13 @@ export function AboutSection() {
               {projectName.charAt(0).toUpperCase()}
             </span>
           </div>
-          <h3 className="text-xl font-bold text-text-primary">{projectName}</h3>
+          <h3 className="text-xl font-bold text-text-primary">MaaPetit Chibi</h3>
+          <p className="mt-2 text-sm text-text-secondary">
+            定制构建 {__MXU_VERSION__} · 基于 {projectName} 官方 v0.2.0
+          </p>
+          <code className="mt-1 inline-block break-all text-xs text-text-muted">
+            19ed479d5e8fd026580a2968b1486bfa85d63c96
+          </code>
           {/* <p className="text-sm text-text-secondary mt-1">
             {t('about.version')}: {version}
           </p> */}

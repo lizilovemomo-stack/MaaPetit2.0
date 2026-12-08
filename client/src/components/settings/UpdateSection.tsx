@@ -24,8 +24,6 @@ import {
   openMirrorChyanWebsite,
   downloadUpdate,
   getUpdateSavePath,
-  cancelDownload,
-  savePendingUpdateInfo,
   MIRRORCHYAN_ERROR_CODES,
   isDebugVersion,
 } from '@/services/updateService';
@@ -59,7 +57,6 @@ export function UpdateSection() {
     updateCheckLoading,
     setUpdateInfo,
     setUpdateCheckLoading,
-    setShowUpdateDialog,
     downloadStatus,
     downloadProgress,
     downloadError,
@@ -69,7 +66,6 @@ export function UpdateSection() {
     setDownloadError,
     resetDownloadState,
     installStatus,
-    setInstallStatus,
     setShowInstallConfirmModal,
   } = useAppStore();
 
@@ -239,17 +235,6 @@ export function UpdateSection() {
           setDownloadSavePath(result.actualSavePath);
           setDownloadError(null);
           setDownloadStatus('completed');
-          savePendingUpdateInfo({
-            versionName: info.versionName,
-            releaseNote: info.releaseNote,
-            channel: info.channel,
-            downloadSavePath: result.actualSavePath,
-            fileSize: info.fileSize,
-            updateType: info.updateType,
-            downloadSource: info.downloadSource,
-            fullPackage: info.fullPackage,
-            timestamp: Date.now(),
-          });
         } else {
           setDownloadError(result.error || null);
           setDownloadStatus('failed');
@@ -270,86 +255,6 @@ export function UpdateSection() {
     ],
   );
 
-  // CDK 首次写入系统凭据库后，沿用原有逻辑尝试切换到 Mirror酱下载。
-  const tryMirrorChyanAfterCdkSaved = useCallback(async () => {
-    const isDownloadingFromGitHub =
-      downloadStatus === 'downloading' && updateInfo?.downloadSource === 'github';
-    const isDownloadFailed = downloadStatus === 'failed';
-    const hasUpdateButNoUrl = updateInfo?.hasUpdate && !updateInfo?.downloadUrl;
-    const isPendingGitHubDownload =
-      downloadStatus === 'idle' &&
-      updateInfo?.hasUpdate &&
-      updateInfo?.downloadUrl &&
-      updateInfo?.downloadSource === 'github';
-    const noUpdateInfoYet = !updateInfo && downloadStatus === 'idle';
-
-    const shouldTryMirrorChyan =
-      projectInterface?.mirrorchyan_rid &&
-      (isDownloadingFromGitHub ||
-        isDownloadFailed ||
-        hasUpdateButNoUrl ||
-        isPendingGitHubDownload ||
-        noUpdateInfoYet);
-
-    if (!shouldTryMirrorChyan) return;
-
-    if (isDownloadingFromGitHub) {
-      addDebugLog('检测到新 CDK，正在停止 GitHub 下载并切换到 Mirror酱...');
-      await cancelDownload();
-    } else if (isDownloadFailed) {
-      addDebugLog('检测到新 CDK，下载之前失败，尝试使用 Mirror酱 重新下载...');
-    } else if (isPendingGitHubDownload) {
-      addDebugLog('检测到新 CDK，GitHub 下载等待中，切换到 Mirror酱...');
-    } else if (noUpdateInfoYet) {
-      addDebugLog('检测到新 CDK，尚未获取到更新信息，使用 Mirror酱 检查更新...');
-    } else {
-      addDebugLog('检测到新 CDK，尝试获取 Mirror酱 下载链接...');
-    }
-
-    resetDownloadState();
-
-    setUpdateCheckLoading(true);
-    try {
-      const result = await checkAndPrepareDownload({
-        resourceId: projectInterface!.mirrorchyan_rid!,
-        currentVersion: projectInterface!.version || '',
-        channel: mirrorChyanSettings.channel,
-        userAgent: 'MaaPetit',
-        githubUrl: projectInterface!.github,
-        proxyUrl: proxySettings?.url,
-        projectName: projectInterface!.name,
-      });
-
-      if (result) {
-        setUpdateInfo(result);
-        if (result.hasUpdate && result.downloadUrl && result.downloadSource === 'mirrorchyan') {
-          addDebugLog(`已切换到 Mirror酱 下载: ${result.versionName}`);
-          await startDownload(result);
-        } else if (result.hasUpdate && result.downloadUrl) {
-          addDebugLog(`CDK 无效或不匹配，继续使用 ${result.downloadSource} 下载`);
-          await startDownload(result);
-        } else {
-          addDebugLog('无法获取 Mirror酱 下载链接，请检查 CDK');
-        }
-      }
-    } catch (err) {
-      addDebugLog(`切换下载源失败: ${err}`);
-    } finally {
-      setUpdateCheckLoading(false);
-    }
-  }, [
-    downloadStatus,
-    updateInfo,
-    projectInterface,
-    proxySettings,
-    mirrorChyanSettings.channel,
-    resetDownloadState,
-    setUpdateCheckLoading,
-    setUpdateInfo,
-    startDownload,
-    addDebugLog,
-  ]);
-
   const credentialErrorMessage = useCallback((error: unknown) => {
     return error instanceof Error ? error.message : String(error);
   }, []);
@@ -359,17 +264,11 @@ export function UpdateSection() {
     const value = cdkInput.trim();
     if (!value) return;
 
-    const wasConfigured =
-      credentialStatus?.cdkConfigured ?? mirrorChyanSettings.cdkConfigured ?? false;
-
     setSavingCdk(true);
     setCredentialError(null);
     try {
       await saveMirrorChyanCdk(value);
       setCdkInput('');
-      if (!wasConfigured) {
-        await tryMirrorChyanAfterCdkSaved();
-      }
     } catch (error) {
       setCredentialError(t('mirrorChyan.credentialSaveFailed', { error: credentialErrorMessage(error) }));
     } finally {
@@ -380,7 +279,6 @@ export function UpdateSection() {
     credentialStatus?.cdkConfigured,
     mirrorChyanSettings.cdkConfigured,
     saveMirrorChyanCdk,
-    tryMirrorChyanAfterCdkSaved,
     t,
     credentialErrorMessage,
   ]);
@@ -427,11 +325,10 @@ export function UpdateSection() {
     }
   }, [clearMirrorChyanGithubPat, t, credentialErrorMessage]);
 
-  // 打开模态框并自动开始安装
+  // 打开安装确认窗口
   const handleInstallNow = useCallback(() => {
     setShowInstallConfirmModal(true);
-    setInstallStatus('installing');
-  }, [setShowInstallConfirmModal, setInstallStatus]);
+  }, [setShowInstallConfirmModal]);
 
   // 慢速下载引导：本身已在更新分区内，把 CDK 输入框滚进视野即可，不抢焦点
   const handleScrollToCdkInput = useCallback(() => {
@@ -485,18 +382,14 @@ export function UpdateSection() {
       return;
     }
 
-    if (import.meta.env.DEV) {
-      addDebugLog('MXU 开发模式，跳过检查更新');
-      return;
-    }
-
     setCheckFailed(false);
     setUpdateCheckLoading(true);
     addDebugLog(`开始检查更新... (频道: ${mirrorChyanSettings.channel})`);
 
     try {
       const result = await checkAndPrepareDownload({
-        resourceId: projectInterface.mirrorchyan_rid || '',
+        resourceId: '',
+        fullArchiveOnly: true,
         currentVersion: projectInterface.version,
         channel: mirrorChyanSettings.channel,
         userAgent: 'MaaPetit',
@@ -513,11 +406,9 @@ export function UpdateSection() {
             addDebugLog(
               `下载来源: ${result.downloadSource === 'github' ? 'GitHub' : 'Mirror酱 CDN'}`,
             );
-            startDownload(result);
           } else {
             addDebugLog('无可用下载链接');
           }
-          setShowUpdateDialog(true);
         } else if (
           result.githubError?.code === 'rate_limited' ||
           result.githubError?.code === 'unauthorized'
@@ -1006,12 +897,15 @@ export function UpdateSection() {
                     />
                   )}
 
-                  {/* 等待下载 */}
                   {updateInfo.downloadUrl && downloadStatus === 'idle' && (
-                    <div className="flex items-center gap-2 text-xs text-text-muted">
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>{t('mirrorChyan.preparingDownload')}</span>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void startDownload()}
+                      className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm text-on-accent hover:bg-accent-hover"
+                    >
+                      <Download className="size-4" />
+                      下载官方完整包
+                    </button>
                   )}
                 </div>
               )}

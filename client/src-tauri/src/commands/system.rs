@@ -725,28 +725,14 @@ pub fn has_quit_after_run_flag() -> bool {
     init_cli().quit_after_run
 }
 
-/// 自动迁移旧版注册表自启动到任务计划程序
-#[cfg(windows)]
-pub fn migrate_legacy_autostart() {
-    if has_legacy_registry_autostart() && create_schtask_autostart(None).is_ok() {
-        remove_legacy_registry_autostart();
-    }
-    // 兼容迁移：老版本已创建的计划任务可能缺少交互式运行或启动延迟，自动重建为新配置
-    if schtask_autostart_needs_refresh() {
-        if let Err(err) = create_schtask_autostart(None) {
-            warn!("重建自启动计划任务失败: {}", err);
-        }
-    }
-}
-
 #[cfg(windows)]
 fn create_schtask_autostart(suffix: Option<String>) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     let exe_path = std::env::current_exe().map_err(|e| format!("获取程序路径失败: {}", e))?;
     let exe = exe_path.to_string_lossy();
     let task_name = match suffix {
-        Some(name) => &format!("MXU-{}", name),
-        None => "MXU",
+        Some(name) => &format!("MaaPetit-Chibi-{}", name),
+        None => "MaaPetit-Chibi",
     };
     let output = std::process::Command::new("schtasks")
         .args([
@@ -776,91 +762,12 @@ fn create_schtask_autostart(suffix: Option<String>) -> Result<(), String> {
     Ok(())
 }
 
-/// 判断现有 MXU 自启动计划任务是否需要刷新参数
-#[cfg(windows)]
-fn schtask_autostart_needs_refresh() -> bool {
-    use regex::Regex;
-
-    use std::os::windows::process::CommandExt;
-    let output = match std::process::Command::new("schtasks")
-        .args(["/query", "/tn", "MXU", "/xml"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-    {
-        Ok(o) if o.status.success() => o,
-        _ => return false, // 不存在任务或查询失败，不做迁移
-    };
-
-    let xml = String::from_utf8_lossy(&output.stdout);
-    let tag_equals = |tag: &str, expected: &str| -> bool {
-        let pattern = format!(
-            r"(?is)<\s*{}\s*>\s*{}\s*<\s*/\s*{}\s*>",
-            regex::escape(tag),
-            regex::escape(expected),
-            regex::escape(tag)
-        );
-        Regex::new(&pattern)
-            .map(|re| re.is_match(&xml))
-            .unwrap_or(false)
-    };
-
-    // 尊重用户手动禁用：禁用状态下不自动重建
-    let enabled = tag_equals("Enabled", "true");
-    if !enabled {
-        return false;
-    }
-
-    let has_interactive = tag_equals("LogonType", "InteractiveToken");
-    let has_delay_30s = tag_equals("Delay", "PT30S");
-    !(has_interactive && has_delay_30s)
-}
-
-/// 清理旧版注册表自启动条目（tauri-plugin-autostart 遗留）
-#[cfg(windows)]
-fn remove_legacy_registry_autostart() {
-    use winsafe::co::{KEY, REG_OPTION};
-    use winsafe::HKEY;
-
-    let key_result = HKEY::CURRENT_USER.RegOpenKeyEx(
-        Some(r"Software\Microsoft\Windows\CurrentVersion\Run"),
-        REG_OPTION::NoValue,
-        KEY::SET_VALUE | KEY::QUERY_VALUE,
-    );
-
-    if let Ok(key) = key_result {
-        for name in &["mxu", "MXU"] {
-            let _ = key.RegDeleteValue(Some(name));
-        }
-    }
-}
-
-/// 检查旧版注册表中是否存在自启动条目
-#[cfg(windows)]
-fn has_legacy_registry_autostart() -> bool {
-    use winsafe::co::{KEY, REG_OPTION};
-    use winsafe::HKEY;
-
-    let key_result = HKEY::CURRENT_USER.RegOpenKeyEx(
-        Some(r"Software\Microsoft\Windows\CurrentVersion\Run"),
-        REG_OPTION::NoValue,
-        KEY::QUERY_VALUE,
-    );
-    if let Ok(key) = key_result {
-        ["mxu", "MXU"]
-            .iter()
-            .any(|name| key.RegQueryValueEx(Some(name)).is_ok())
-    } else {
-        false
-    }
-}
-
 /// 通过 Windows 任务计划程序启用开机自启动（以最高权限运行，避免 UAC 弹窗）
 #[tauri::command]
 pub fn autostart_enable(suffix: Option<String>) -> Result<(), String> {
     #[cfg(windows)]
     {
         create_schtask_autostart(suffix)?;
-        remove_legacy_registry_autostart();
         Ok(())
     }
     #[cfg(not(windows))]
@@ -876,16 +783,14 @@ pub fn autostart_disable(suffix: Option<String>) -> Result<(), String> {
     {
         use std::os::windows::process::CommandExt;
         let task_name = match suffix {
-            Some(suffix) => &format!("MXU-{}", suffix),
-            None => "MXU",
+            Some(suffix) => &format!("MaaPetit-Chibi-{}", suffix),
+            None => "MaaPetit-Chibi",
         };
         let _ = std::process::Command::new("schtasks")
             .args(["/delete", "/tn", task_name, "/f"])
             .creation_flags(CREATE_NO_WINDOW)
             .output()
             .map_err(|e| format!("执行 schtasks 失败: {}", e))?;
-        // 清理旧版注册表条目
-        remove_legacy_registry_autostart();
         Ok(())
     }
     #[cfg(not(windows))]
@@ -894,15 +799,15 @@ pub fn autostart_disable(suffix: Option<String>) -> Result<(), String> {
     }
 }
 
-/// 查询是否存在自启动（任务计划程序或旧版注册表）
+/// 查询定制版是否启用了开机自启动
 #[tauri::command]
 pub fn autostart_is_enabled(suffix: Option<String>) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         let task_name = match suffix {
-            Some(suffix) => &format!("MXU-{}", suffix),
-            None => "MXU",
+            Some(suffix) => &format!("MaaPetit-Chibi-{}", suffix),
+            None => "MaaPetit-Chibi",
         };
         let schtask = std::process::Command::new("schtasks")
             .args(["/query", "/tn", task_name])
@@ -910,7 +815,7 @@ pub fn autostart_is_enabled(suffix: Option<String>) -> bool {
             .output()
             .map(|o| o.status.success())
             .unwrap_or(false);
-        schtask || has_legacy_registry_autostart()
+        schtask
     }
     #[cfg(not(windows))]
     {
