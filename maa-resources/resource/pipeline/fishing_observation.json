@@ -1,0 +1,36 @@
+{
+  "PetitFishingObserveGrassCarp": {
+    "next": ["PetitFishingBite"],
+    "timeout": 45000,
+    "rate_limit": 100,
+    "post_delay": 0,
+    "focus": {
+      "Node.PipelineNode.Succeeded": "开始观察手机画面，请手动抛竿。"
+    }
+  },
+  "PetitFishingBite": {
+    "recognition": "And",
+    "all_of": [
+      {"recognition": "ColorMatch", "roi": [992, 490, 70, 74], "method": 40, "lower": [17, 90, 190], "upper": [34, 255, 255], "count": 200},
+      {"recognition": "ColorMatch", "roi": [1146, 490, 70, 74], "method": 40, "lower": [17, 90, 190], "upper": [34, 255, 255], "count": 200},
+      {"recognition": "ColorMatch", "roi": [1067, 415, 74, 70], "method": 40, "lower": [17, 90, 190], "upper": [34, 255, 255], "count": 200},
+      {"recognition": "ColorMatch", "roi": [1067, 562, 74, 74], "method": 40, "lower": [17, 90, 190], "upper": [34, 255, 255], "count": 200}
+    ],
+    "next": ["PetitFishingGrassCarpToast"],
+    "timeout": 12000,
+    "rate_limit": 120,
+    "post_delay": 0,
+    "focus": {
+      "Node.PipelineNode.Succeeded": "识别到咬钩黄环，请手动收线。"
+    }
+  },
+  "PetitFishingGrassCarpToast": {
+    "recognition": "OCR",
+    "roi": [0, 388, 225, 74],
+    "expected": "^草[鱼魚]$",
+    "post_delay": 0,
+    "focus": {
+      "Node.PipelineNode.Succeeded": "已识别草鱼鱼获。"
+    }
+  }
+}
