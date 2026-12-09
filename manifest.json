@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "apk_version": "0.6.0",
+  "revision": 1,
+  "files": [
+    {
+      "path": "interface.json",
+      "size": 2818,
+      "sha256": "649f4572153b6c481ac51715a5c47b25696ed92d910268765a8d8b4b61628156"
+    },
+    {
+      "path": "resource/image/diagnostics/petit_target.png",
+      "size": 321,
+      "sha256": "bc3db23cbd9dc7536b7aa389ae10ed9fb24b9de9ec13b7f93fcaa488308a5217"
+    },
+    {
+      "path": "resource/image/diagnostics/petit_touched.png",
+      "size": 320,
+      "sha256": "f968e2e1a1030fce945066dd402ad433a4537f0d4d265d1650b239fa261fb77f"
+    },
+    {
+      "path": "resource/pipeline/diagnostics.json",
+      "size": 1047,
+      "sha256": "8c3ae0f07fd03415bacd62705d67c5377d21e529f9d1a1df3cdb11eb9adfb5d6"
+    },
+    {
+      "path": "resource/pipeline/fishing_cast.json",
+      "size": 1719,
+      "sha256": "f6d8b9233a152cca600cc6925136fb8ad518b92005dce4e131fdf35925264b69"
+    },
+    {
+      "path": "resource/pipeline/fishing_observation.json",
+      "size": 4443,
+      "sha256": "0bcc4b7dc940254e82e221808fc0fdd66790443726c956b76e96576b0a1c0820"
+    },
+    {
+      "path": "resource/pipeline/fishing_reel.json",
+      "size": 1317,
+      "sha256": "978af462cd85bd65ba7d2c7a7a3a40863193e8d0300e4071f3988753191ce79a"
+    }
+  ]
+}

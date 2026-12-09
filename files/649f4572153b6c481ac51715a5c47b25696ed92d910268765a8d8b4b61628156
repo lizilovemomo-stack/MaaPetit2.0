@@ -1,0 +1,75 @@
+{
+  "interface_version": 2,
+  "name": "PetitPlanetAndroid",
+  "label": "星布谷地助手",
+  "version": "0.6.0",
+  "welcome": "在首页连接并授权 Shizuku。自动任务页面添加截图识别或触屏验证，再从首页打开诊断靶面，通过悬浮控制面板启动。请保持靶面可见。",
+  "description": "Android 基础版本。诊断任务适用于应用内置的测试画面。",
+  "license": "AGPL-3.0-only",
+  "controller": [
+    {
+      "name": "petit_android",
+      "label": "Android 本机控制",
+      "type": "Adb",
+      "display_short_side": 720
+    }
+  ],
+  "resource": [
+    {
+      "name": "mobile_diagnostics",
+      "label": "Android 基础诊断",
+      "path": ["./resource"],
+      "controller": ["petit_android"]
+    }
+  ],
+  "task": [
+    {
+      "name": "screen_check",
+      "label": "测试截图识别",
+      "entry": "PetitDiagnosticScreen",
+      "description": "从内置靶面匹配测试模板。命中后将诊断 PNG 保存到运行日志目录。"
+    },
+    {
+      "name": "touch_check",
+      "label": "测试触屏",
+      "entry": "PetitDiagnosticTouch",
+      "description": "识别靶标后点击一次，并通过截图核验颜色图案已改变。每次测试前重新打开靶面。"
+    },
+    {
+      "name": "fishing_observe_grass_carp",
+      "label": "定点钓鱼观察",
+      "entry": "PetitFishingObserveGrassCarp",
+      "description": "仅观察。请在前台游戏画面从悬浮面板启动，再手动抛竿和收线。任务识别咬钩及鱼获提示，全程不会点击。"
+    },
+    {
+      "name": "fishing_auto_reel_grass_carp",
+      "label": "定点自动收线（测试）",
+      "entry": "PetitFishingAutoReelGrassCarp",
+      "description": "在 16:9 前台游戏的钓点启动并手动抛竿。检测到咬钩黄环后分段收线，最多按住五次，再确认鱼获提示或首次钓获弹窗。单轮运行，不会抛竿。"
+    },
+    {
+      "name": "fishing_cast_once",
+      "label": "定点自动抛竿收线（测试）",
+      "entry": "PetitFishingCastOnce",
+      "option": ["fishing_cast_direction"],
+      "description": "限前台 16:9。白天站在水边、面对水面、装备鱼竿，按画面中的水侧选择抛竿方向。悬浮面板不要盖住画面中央和右下角。本任务只抛一竿，识别到黄环后自动收线。"
+    }
+  ],
+  "option": {
+    "fishing_cast_direction": {
+      "label": "屏幕抛竿方向",
+      "type": "select",
+      "default_case": "left",
+      "cases": [
+        {"name": "left", "label": "向左上", "pipeline_override": {}},
+        {
+          "name": "right",
+          "label": "向右上",
+          "pipeline_override": {
+            "PetitFishingCastGesture": {"end": [[1104, 526], [1224, 500]]}
+          }
+        }
+      ]
+    }
+  }
+}

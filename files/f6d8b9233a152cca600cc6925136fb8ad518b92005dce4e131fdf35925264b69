@@ -1,0 +1,41 @@
+{
+  "PetitFishingCastOnce": {
+    "next": ["PetitFishingCastGesture"],
+    "timeout": 4000,
+    "rate_limit": 150,
+    "post_delay": 0,
+    "focus": {
+      "Node.PipelineNode.Succeeded": "正在检查空闲持竿徽标、鱼竿按钮和附近水面。"
+    }
+  },
+  "PetitFishingCastGesture": {
+    "recognition": "And",
+    "all_of": [
+      {"recognition": "ColorMatch", "roi": [1089, 347, 23, 22], "method": 40, "lower": [14, 15, 175], "upper": [39, 98, 255], "count": 370},
+      {"recognition": "ColorMatch", "roi": [1150, 365, 20, 20], "method": 40, "lower": [14, 15, 175], "upper": [39, 98, 255], "count": 300},
+      {"recognition": "ColorMatch", "roi": [1116, 341, 29, 25], "method": 40, "lower": [4, 45, 65], "upper": [31, 220, 205], "count": 240},
+      {"recognition": "ColorMatch", "roi": [1068, 481, 22, 18], "method": 40, "lower": [12, 15, 175], "upper": [44, 105, 255], "count": 38},
+      {"recognition": "ColorMatch", "roi": [1074, 549, 17, 21], "method": 40, "lower": [12, 15, 175], "upper": [44, 105, 255], "count": 145},
+      {"recognition": "ColorMatch", "roi": [500, 218, 330, 175], "method": 40, "lower": [55, 45, 60], "upper": [107, 255, 234], "count": 17000}
+    ],
+    "action": "Swipe",
+    "begin": [1104, 526],
+    "end": [[1104, 526], [984, 500]],
+    "duration": [250, 330],
+    "end_hold": [0, 160],
+    "max_hit": 1,
+    "next": ["PetitFishingWaitForBiteAfterCast"],
+    "pre_delay": 0,
+    "post_delay": 0,
+    "focus": {
+      "Node.PipelineNode.Succeeded": "已滑动抛竿一次，等待咬钩。"
+    }
+  },
+  "PetitFishingWaitForBiteAfterCast": {
+    "next": ["PetitFishingReelPulse"],
+    "timeout": 45000,
+    "rate_limit": 100,
+    "pre_delay": 0,
+    "post_delay": 0
+  }
+}
