@@ -6,7 +6,7 @@
   },
   "PetitDiagnosticCapture": {
     "recognition": "TemplateMatch",
-    "template": "diagnostics/petit_target.png",
+    "template": ["diagnostics/petit_target.png", "diagnostics/petit_touched.png"],
     "threshold": 0.94,
     "action": "Screencap",
     "focus": {

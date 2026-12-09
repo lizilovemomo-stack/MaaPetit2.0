@@ -1,4 +1,4 @@
-# 星布谷地助手 Android 0.1.0
+# 星布谷地助手 Android 0.1.1
 
 本版在 MaaFwApp 的 Android 运行环境上提供截图识别与授权触屏诊断。诊断任务使用应用内置靶面。钓鱼、赶海、捕虫、巡逻、统计和手机游戏截图模板安排在后续阶段。[兼容性报告](compatibility.zh-CN.md)
 
@@ -9,7 +9,7 @@
 ```bash
 sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1' platform-tools
 python scripts/setup_maa_framework.py --tag v5.14.2 --abi arm64-v8a
-BUILD_NDK_VERSION=28.2.13676358 BUILD_VERSION_NAME=0.1.0 BUILD_VERSION_CODE=3 \
+BUILD_NDK_VERSION=28.2.13676358 BUILD_VERSION_NAME=0.1.1 BUILD_VERSION_CODE=4 \
   ./gradlew :app:assembleDebug :app:testDebugUnitTest
 ```
 
@@ -33,9 +33,11 @@ python tests/test_diagnostic_pipeline.py -v
 
 此版本使用手动 APK 更新。默认包不配置联网更新源或遥测服务。游戏自动化可能违反服务条款并导致账号处罚，使用前请以游戏官方规则为准。
 
+两项任务也可以同轮启用。截图识别接受靶标点击前和点击后的图案。每轮开始前重新打开靶面；触屏测试仍需要点击前的靶标。
+
 ## 实机验证清单
 
-- ARM64 Android 首次安装和启动，以及前台恢复和旋转。
+- Android 17 ARM64 实机已通过前台截图识别、触屏验证和任务取消。两项同轮运行的修复需在手机上复测。
 - Shizuku 未安装、未启动、拒绝授权、授权成功及运行中撤回授权。分别查看状态、恢复连接和停止响应。
 - 16:9 与 20:9 设备横屏下的截屏命中、PNG 生成、靶面点击与第二次命中；另测非靶面和遮挡，确认没有注入触屏。
 - 任务执行中停止、重复启动与任务超时，以及日志留存和配置备份恢复。

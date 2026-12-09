@@ -67,7 +67,7 @@ class TargetController(CustomController):
 
 
 class DiagnosticPipelineTest(unittest.TestCase):
-    def run_diagnostic(self, name, target):
+    def create_tasker(self, target):
         resource = Resource()
         self.assertTrue(resource.post_bundle(RESOURCES).wait().succeeded)
         self.assertTrue(target.set_screenshot_target_short_side(720))
@@ -75,6 +75,10 @@ class DiagnosticPipelineTest(unittest.TestCase):
         tasker = Tasker()
         self.assertTrue(tasker.bind(resource, target))
         self.assertTrue(tasker.inited)
+        return tasker
+
+    def run_diagnostic(self, name, target):
+        tasker = self.create_tasker(target)
         return tasker.post_task(ENTRIES[name]).wait().succeeded
 
     def test_capture_writes_png_without_touching(self):
@@ -88,6 +92,37 @@ class DiagnosticPipelineTest(unittest.TestCase):
             with Image.open(images[0]) as screenshot:
                 self.assertEqual(screenshot.size, (1280, 720))
             Tasker.set_log_dir("")
+
+    def test_combined_diagnostics_work_in_both_orders(self):
+        for order in [("screen_check", "touch_check"), ("touch_check", "screen_check")]:
+            with self.subTest(order=order), TemporaryDirectory() as logs:
+                self.assertTrue(Tasker.set_log_dir(logs))
+                self.addCleanup(Tasker.set_log_dir, "")
+                target = TargetController((1280, 720))
+                tasker = self.create_tasker(target)
+                for name in order:
+                    self.assertTrue(tasker.post_task(ENTRIES[name]).wait().succeeded, name)
+                self.assertTrue(target.touched)
+                self.assertEqual(len(target.clicks), 1)
+
+                images = list((Path(logs) / "screencap").glob("*.png"))
+                self.assertEqual(len(images), 1)
+                marker = "petit_touched.png" if order[0] == "touch_check" else "petit_target.png"
+                box = (
+                    target.left,
+                    target.top,
+                    target.left + target.marker_size,
+                    target.top + target.marker_size,
+                )
+                with (
+                    Image.open(images[0]) as screenshot,
+                    Image.open(RESOURCES / "image/diagnostics" / marker) as expected,
+                ):
+                    np.testing.assert_array_equal(
+                        np.asarray(screenshot.convert("RGB").crop(box)),
+                        np.asarray(expected.convert("RGB")),
+                    )
+                Tasker.set_log_dir("")
 
     def test_touch_confirmed_at_both_aspect_ratios(self):
         for size in [(1280, 720), (2400, 1080)]:
