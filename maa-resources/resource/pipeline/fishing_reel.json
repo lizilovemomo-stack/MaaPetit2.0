@@ -1,0 +1,46 @@
+{
+  "PetitFishingAutoReelGrassCarp": {
+    "next": ["PetitFishingReelPulse"],
+    "timeout": 45000,
+    "rate_limit": 100,
+    "pre_delay": 0,
+    "post_delay": 0,
+    "focus": {
+      "Node.PipelineNode.Succeeded": "请手动抛竿。助手会在看到咬钩黄环时尝试收线。"
+    }
+  },
+  "PetitFishingReelPulse": {
+    "recognition": "And",
+    "all_of": ["PetitFishingBite"],
+    "max_hit": 5,
+    "action": "LongPress",
+    "target": [1104, 526],
+    "duration": 450,
+    "pre_delay": 0,
+    "post_delay": 120,
+    "next": ["PetitFishingAfterReelPulse"],
+    "timeout": 1200,
+    "rate_limit": 80,
+    "focus": {
+      "Node.PipelineNode.Succeeded": "识别到咬钩黄环，短时按住收线并松开。"
+    }
+  },
+  "PetitFishingAfterReelPulse": {
+    "pre_delay": 0,
+    "post_delay": 0,
+    "next": ["PetitFishingReelPulse", "PetitFishingGrassCarpToast"],
+    "timeout": 650,
+    "rate_limit": 80,
+    "on_error": ["PetitFishingWaitGrassCarpToast"]
+  },
+  "PetitFishingWaitGrassCarpToast": {
+    "pre_delay": 0,
+    "post_delay": 0,
+    "next": ["PetitFishingGrassCarpToast"],
+    "timeout": 10000,
+    "rate_limit": 120,
+    "focus": {
+      "Node.PipelineNode.Succeeded": "已停止触屏，等待草鱼鱼获提示。"
+    }
+  }
+}

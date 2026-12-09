@@ -2,7 +2,7 @@
   "interface_version": 2,
   "name": "PetitPlanetAndroid",
   "label": "星布谷地助手",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "welcome": "在首页连接并授权 Shizuku。自动任务页面添加截图识别或触屏验证，再从首页打开诊断靶面，通过悬浮控制面板启动。请保持靶面可见。",
   "description": "Android 基础版本。诊断任务适用于应用内置的测试画面。",
   "license": "AGPL-3.0-only",
@@ -40,6 +40,12 @@
       "label": "定点钓鱼观察（草鱼）",
       "entry": "PetitFishingObserveGrassCarp",
       "description": "仅观察草鱼。请在前台游戏画面从悬浮面板启动，再手动抛竿和收线。任务识别咬钩及鱼获提示，全程不会点击。"
+    },
+    {
+      "name": "fishing_auto_reel_grass_carp",
+      "label": "定点自动收线（草鱼测试）",
+      "entry": "PetitFishingAutoReelGrassCarp",
+      "description": "在 16:9 前台游戏的草鱼钓点启动并手动抛竿。检测到咬钩黄环后分段收线，最多按住五次，再确认草鱼鱼获。单轮运行，不会抛竿。"
     }
   ]
 }

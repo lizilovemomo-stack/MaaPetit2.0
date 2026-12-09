@@ -13,8 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       BUILD_NDK_VERSION: 28.2.13676358
-      BUILD_VERSION_NAME: 0.2.0
-      BUILD_VERSION_CODE: 5
+      BUILD_VERSION_NAME: 0.3.0
+      BUILD_VERSION_CODE: 6
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,6 +38,7 @@ jobs:
           set -o pipefail
           python -m pip install --no-deps 'maafw==5.14.2' 'StrEnum==0.4.15' 'numpy==2.3.5' 'Pillow==13.0.0'
           python tests/test_diagnostic_pipeline.py -v 2>&1 | tee diagnostic-tests.log
+          python tests/test_fishing_reel.py -v 2>&1 | tee -a diagnostic-tests.log
       - name: Build and test
         shell: bash
         run: |

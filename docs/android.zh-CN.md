@@ -1,4 +1,4 @@
-# 星布谷地助手 Android 0.2.0
+# 星布谷地助手 Android 0.3.0
 
 本版在 MaaFwApp 的 Android 运行环境上提供截图识别与授权触屏诊断。诊断任务使用应用内置靶面。钓鱼、赶海、捕虫、巡逻、统计和手机游戏截图模板安排在后续阶段。[兼容性报告](compatibility.zh-CN.md)
 
@@ -9,7 +9,7 @@
 ```bash
 sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1' platform-tools
 python scripts/setup_maa_framework.py --tag v5.14.2 --abi arm64-v8a
-BUILD_NDK_VERSION=28.2.13676358 BUILD_VERSION_NAME=0.2.0 BUILD_VERSION_CODE=5 \
+BUILD_NDK_VERSION=28.2.13676358 BUILD_VERSION_NAME=0.3.0 BUILD_VERSION_CODE=6 \
   ./gradlew :app:assembleDebug :app:testDebugUnitTest
 ```
 
@@ -56,6 +56,16 @@ python tests/test_diagnostic_pipeline.py -v
 - 约 10.7 秒可见鱼获展示。末尾对白写明这次首次钓到草鱼。首次提示的文案仅用于标定当前样本，识别普通鱼获需补普通结果画面。
 - 第二段为 2160 × 1214 横屏、约 12.6 秒。右下黄环约 7.2 秒出现，约 9.5 秒在左侧显示短暂的「草鱼」奖励提示。两段录屏以 1280 × 720 输入 MaaFramework 回放，均按顺序识别到黄环和草鱼提示，触屏回调次数为零。可运行 `python tests/replay_fishing_observation.py <录屏文件>` 复核，需安装前文的 Linux 测试依赖和 FFmpeg。
 - 当前识别范围限草鱼，尚无其他鱼类和不同界面缩放的实机结果。录屏未纳入源码或 APK。OCR 模型来源和许可见 [PP-OCRv6 声明](../maa-resources/resource/model/ocr/NOTICE.md)。
+
+## 手机定点自动收线测试
+
+1. 选择前台模式并保持 16:9。在草鱼钓点装备鱼竿，任务列表只勾选「定点自动收线（草鱼测试）」。
+2. 保持游戏在前台，从悬浮控制面板开始任务，然后手动抛一竿。让出右下角鱼竿按钮，等待助手收线。
+3. 日志会记录检测到黄环并短时按住收线。识别到左侧「草鱼」鱼获提示后，本轮判定成功。若中途需要停止，从悬浮面板取消任务。
+
+本任务最多短时按住五次，每次约 450 毫秒并松开。每次再按前都会重新检查黄环。45 秒未咬钩则结束，黄环消失或达到上限后只等待鱼获。鱼种由结果提示确认。当前仅使用草鱼提示判成功，自动瞄准、抛竿及红线张力处理仍待实现。
+
+回放可运行 `python tests/replay_fishing_observation.py --auto-reel <录屏文件>`。回放验证触摸位置、按下和松开配对及草鱼提示识别，实际游戏输入效果需要手机复测。
 
 ## 版权和第三方来源
 
