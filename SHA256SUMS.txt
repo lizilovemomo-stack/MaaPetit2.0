@@ -1,0 +1,2 @@
+27d8ea94c0bdb050acc74f1a2e945383a04809b3be00fbb772452bbca6980384  PetitPlanetAndroid-0.3.0-arm64-debug.apk
+445ec4499c2b2921792238cae85f45b700ebd2ea020c6055125a4ccd5450ea1e  PetitPlanetAndroid-0.3.0-source.zip
