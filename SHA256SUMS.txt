@@ -1,0 +1,2 @@
+327e595125e372caba0fed37c3441d2dbe49abc33037a2f8cf2b6f419c61d0f9  PetitPlanetAndroid-0.2.0-arm64-debug.apk
+b67a581c5c04b03ebc62f5445347e6ea522780ef577ed5d7dc38761feed34b81  PetitPlanetAndroid-0.2.0-source.zip
