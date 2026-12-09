@@ -1,7 +1,6 @@
 """Replay user-owned recordings through the read-only fishing Pipeline. Requires FFmpeg."""
 import argparse
 import subprocess
-import time
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +23,6 @@ class ReplayController(CustomController):
         )
         self.index = -1
         self.last_frame = bytes(FRAME_SIZE)
-        self.start = None
         self.inputs = []
         super().__init__()
 
@@ -38,14 +36,9 @@ class ReplayController(CustomController):
         return 0
 
     def screencap(self):
-        now = time.monotonic()
-        if self.start is None:
-            self.start = now
-        target = int((now - self.start) * FPS)
-        while self.index < target:
-            frame = self.decoder.stdout.read(FRAME_SIZE)
-            if len(frame) != FRAME_SIZE:
-                break
+        # Advance by one sampled frame per capture so decoder stalls cannot skip the toast.
+        frame = self.decoder.stdout.read(FRAME_SIZE)
+        if len(frame) == FRAME_SIZE:
             self.index += 1
             self.last_frame = frame
         return np.frombuffer(self.last_frame, np.uint8).reshape(HEIGHT, WIDTH, 3).copy()
