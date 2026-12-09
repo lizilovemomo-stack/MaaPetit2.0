@@ -21,6 +21,7 @@
 """
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -57,6 +58,7 @@ PLUGIN_DIR_PART = "plugins"
 JNILIBS_DIR = "app/src/main/jniLibs"
 CACHE_DIR = ".maa-cache"
 VERSION_FILE = ".maafwversion"
+PETIT_ARM64_ARCHIVE_SHA256 = "e605d04a79c90f02fe8a3e46e15f8870da28a9d9a07f49cad301881ad4df82e3"
 
 # 缺了这些库 native 侧起不来，铺完校验一遍
 REQUIRED_SO = {
@@ -384,6 +386,13 @@ def main():
     if missing:
         print(f"[ERROR] 缓存里没有 {version} 的 {', '.join(missing)} 产物，先不带 --skip-download 跑一次")
         sys.exit(1)
+
+    if args.repo == DEFAULT_GITHUB_REPO and version == "v5.14.2" and "arm64-v8a" in target_abis:
+        archive = archives["arm64-v8a"]
+        with archive.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if digest != PETIT_ARM64_ARCHIVE_SHA256:
+            sys.exit(f"[ERROR] {archive.name} SHA-256 不匹配，未铺开运行库")
 
     print(f"\n[DEPLOY] 铺开 {version}")
     for abi in target_abis:

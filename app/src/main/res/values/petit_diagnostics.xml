@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="petit_diagnostic_background">#E9F1EF</color>
+    <string name="petit_diagnostic_title">截图与触屏诊断</string>
+    <string name="petit_diagnostic_open">打开诊断靶面</string>
+    <string name="petit_diagnostic_hint">连接 Shizuku、启用前台悬浮控制，并添加诊断任务。打开靶面后，从悬浮面板开始。</string>
+    <string name="petit_target_ready">等待诊断任务</string>
+    <string name="petit_target_touched">靶标已收到触屏</string>
+    <string name="petit_update_manual">通过本项目的 APK 手动更新。请使用相同签名并覆盖安装以保留设置。</string>
+</resources>

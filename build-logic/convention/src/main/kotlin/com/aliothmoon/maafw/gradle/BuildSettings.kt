@@ -43,12 +43,12 @@ internal fun Project.listSetting(key: String): List<String> =
         .filter(String::isNotEmpty)
 
 /**
- * Resolve a build-type ABI setting, preserving the historical universal default while rejecting
+ * Resolve a build-type ABI setting with an ARM64 default while rejecting
  * values for which the shell does not ship native dependencies.
  */
 internal fun Project.abiSetting(key: String): List<String> {
     val configured = listSetting(key)
-    if (configured.isEmpty()) return SHIPPED_ABIS
+    if (configured.isEmpty()) return listOf("arm64-v8a")
 
     val unsupported = configured.filterNot(SHIPPED_ABIS::contains).distinct()
     require(unsupported.isEmpty()) {

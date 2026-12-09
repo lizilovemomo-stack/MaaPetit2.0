@@ -34,8 +34,8 @@ data class AppSettings(
     val shizukuShortcutEnabled: String = "true",
 
     /** [com.aliothmoon.maafw.domain.RunMode] 的 name */
-    @PrefKey(default = "BACKGROUND")
-    val runMode: String = "BACKGROUND",
+    @PrefKey(default = "FOREGROUND")
+    val runMode: String = "FOREGROUND",
 
     /** [com.aliothmoon.maafw.domain.OverlayControlMode] 的 name；仅前台模式生效 */
     @PrefKey(default = "FLOAT_BALL")
@@ -167,12 +167,12 @@ data class AppSettings(
     val runDurationLimitMinutes: String = RunDurationLimit.DEFAULT_MINUTES.toString(),
 
     /** PI 声明了 `telemetry.sentry` 时才有意义；默认开，与 MXU 一致，用户可随时关闭 */
-    @PrefKey(default = "true")
-    val telemetryEnabled: String = "true",
+    @PrefKey(default = "false")
+    val telemetryEnabled: String = "false",
 
     /** 启动时自动检查更新；只控启动自检，设置页手动检查不受它影响 */
-    @PrefKey(default = "true")
-    val autoCheckUpdate: String = "true",
+    @PrefKey(default = "false")
+    val autoCheckUpdate: String = "false",
 
     /** 启动自检发现新版本时自动下载并拉起安装器；关闭则弹窗询问。默认关，静默下载近 200MB 要用户先点头 */
     @PrefKey(default = "false")

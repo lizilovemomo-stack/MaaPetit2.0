@@ -559,8 +559,6 @@ fun AppRoot(
                     TopDestination.Home -> HomeScreen(
                         state = state,
                         onIntent = viewModel::onIntent,
-                        update = settingsState.update,
-                        onSettingsIntent = settingsViewModel::onIntent,
                         modifier = Modifier.fillMaxSize(),
                     )
                     TopDestination.Tasks -> TasksScreen(

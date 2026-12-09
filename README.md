@@ -1,3 +1,7 @@
+# 星布谷地助手 Android
+
+[构建、安装与诊断](docs/android.zh-CN.md) · [MaaPetit v0.2.3 兼容性报告](docs/compatibility.zh-CN.md)
+
 # MaaFwApp
 
 MaaFramework 的 Android GUI

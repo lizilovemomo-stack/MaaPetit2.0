@@ -1,0 +1,39 @@
+{
+  "interface_version": 2,
+  "name": "PetitPlanetAndroid",
+  "label": "星布谷地助手",
+  "version": "0.1.0",
+  "welcome": "在首页连接并授权 Shizuku。自动任务页面添加截图识别或触屏验证，再从首页打开诊断靶面，通过悬浮控制面板启动。请保持靶面可见。",
+  "description": "Android 基础版本。诊断任务适用于应用内置的测试画面。",
+  "license": "AGPL-3.0-only",
+  "controller": [
+    {
+      "name": "petit_android",
+      "label": "Android 本机控制",
+      "type": "Adb",
+      "display_short_side": 720
+    }
+  ],
+  "resource": [
+    {
+      "name": "mobile_diagnostics",
+      "label": "Android 基础诊断",
+      "path": ["./resource"],
+      "controller": ["petit_android"]
+    }
+  ],
+  "task": [
+    {
+      "name": "screen_check",
+      "label": "测试截图识别",
+      "entry": "PetitDiagnosticScreen",
+      "description": "从内置靶面匹配测试模板。命中后将诊断 PNG 保存到运行日志目录。"
+    },
+    {
+      "name": "touch_check",
+      "label": "测试触屏",
+      "entry": "PetitDiagnosticTouch",
+      "description": "识别靶标后点击一次，并通过截图核验颜色图案已改变。每次测试前重新打开靶面。"
+    }
+  ]
+}

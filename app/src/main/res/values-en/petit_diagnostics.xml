@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="petit_diagnostic_title">Screen and touch diagnostics</string>
+    <string name="petit_diagnostic_open">Open test target</string>
+    <string name="petit_diagnostic_hint">Connect Shizuku, enable foreground controls, and add a diagnostic task. Open the target and start from the floating controls.</string>
+    <string name="petit_target_ready">Waiting for diagnostic task</string>
+    <string name="petit_target_touched">Target received a touch</string>
+    <string name="petit_update_manual">Install the project APK manually. Use the same signing key and install over the previous version to keep settings.</string>
+</resources>

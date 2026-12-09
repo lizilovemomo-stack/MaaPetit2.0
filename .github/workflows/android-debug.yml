@@ -1,0 +1,65 @@
+name: Android ARM64 debug
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debug-apk:
+    runs-on: ubuntu-latest
+    env:
+      BUILD_NDK_VERSION: 28.2.13676358
+      BUILD_VERSION_NAME: 0.1.0
+      BUILD_VERSION_CODE: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android build tools
+        run: sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0' "ndk;$BUILD_NDK_VERSION" 'cmake;3.22.1'
+      - name: Prepare pinned MaaFramework
+        run: python scripts/setup_maa_framework.py --tag v5.14.2 --abi arm64-v8a
+      - name: Exercise the native Pipeline on Linux
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m pip install --no-deps 'maafw==5.14.2' 'StrEnum==0.4.15' 'numpy==2.3.5' 'Pillow==13.0.0'
+          python tests/test_diagnostic_pipeline.py -v 2>&1 | tee diagnostic-tests.log
+      - name: Build and test
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --console=plain :app:assembleDebug :app:testDebugUnitTest 2>&1 | tee android-build.log
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload build log and tests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-build-reports
+          path: |
+            android-build.log
+            diagnostic-tests.log
+            app/build/reports/tests/testDebugUnitTest/
+      - name: Archive corresponding source
+        run: git archive --format=zip --prefix=PetitPlanetAndroid/ HEAD -o PetitPlanetAndroid-source.zip
+      - name: Upload Debug APK and source
+        uses: actions/upload-artifact@v4
+        with:
+          name: PetitPlanetAndroid-arm64-debug
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            PetitPlanetAndroid-source.zip
+          if-no-files-found: error

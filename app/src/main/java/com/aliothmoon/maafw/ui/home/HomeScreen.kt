@@ -3,6 +3,7 @@ package com.aliothmoon.maafw.ui.home
 import com.aliothmoon.maafw.settings.search.SettingAnchors
 import com.aliothmoon.maafw.ui.settings.search.SettingSearchTarget
 import com.aliothmoon.maafw.ui.settings.search.anchorRevealToken
+import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -47,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.aliothmoon.maafw.BuildConfig
 import com.aliothmoon.maafw.R
+import com.aliothmoon.maafw.ui.diagnostics.DiagnosticTargetActivity
 import com.aliothmoon.maafw.domain.DiagnosticSeverity
 import com.aliothmoon.maafw.domain.OverlayControlMode
 import com.aliothmoon.maafw.domain.RemoteBackend
@@ -75,8 +77,6 @@ import com.aliothmoon.maafw.ui.components.MaaInfoRow
 import com.aliothmoon.maafw.ui.components.MaaLabeledControlRow
 import com.aliothmoon.maafw.ui.components.MaaSingleChoiceFlow
 import com.aliothmoon.maafw.ui.components.MaaSwitch
-import com.aliothmoon.maafw.settings.SettingsIntent
-import com.aliothmoon.maafw.settings.UpdatePanelState
 import com.aliothmoon.maafw.ui.components.maaClickable
 
 /**
@@ -89,8 +89,6 @@ import com.aliothmoon.maafw.ui.components.maaClickable
 fun HomeScreen(
     state: SessionUiState,
     onIntent: (SessionIntent) -> Unit,
-    update: UpdatePanelState,
-    onSettingsIntent: (SettingsIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // 取 app 标签（profile 的 app.label）而非 PI 的 name：后者是 PI 自己的标识符，不是对外呈现的名字
@@ -129,7 +127,7 @@ fun HomeScreen(
                 ),
             verticalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.md),
         ) {
-            OverviewCard(state, update, onSettingsIntent)
+            OverviewCard(state)
             SettingSearchTarget(SettingAnchors.RESOURCE) { ResourceCard(state, onIntent) }
             // 出不出卡得在锚点外判断：锚点的 Box 里空着也占一份 spacedBy 间距
             state.environment?.takeIf { it.controllerCandidates.size >= 2 }?.let { environment ->
@@ -138,6 +136,18 @@ fun HomeScreen(
             RunModeCard(state, onIntent)
             SettingSearchTarget(SettingAnchors.PERMISSIONS) { PermissionCard(state, onIntent) }
             ServiceActionButtons(state, onIntent)
+            MaaCard(title = stringResource(R.string.petit_diagnostic_title)) {
+                Text(
+                    text = stringResource(R.string.petit_diagnostic_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                MaaOutlinedButton(
+                    onClick = { context.startActivity(Intent(context, DiagnosticTargetActivity::class.java)) },
+                    enabled = state.runMode == RunMode.FOREGROUND && !state.configurationLocked,
+                ) {
+                    Text(stringResource(R.string.petit_diagnostic_open))
+                }
+            }
             ProjectDiagnosticsCard(state)
         }
     }
@@ -146,8 +156,6 @@ fun HomeScreen(
 @Composable
 private fun OverviewCard(
     state: SessionUiState,
-    update: UpdatePanelState,
-    onSettingsIntent: (SettingsIntent) -> Unit,
 ) {
     // 分辨率展示用设备真实屏幕尺寸（Misc.getScreenSize），与前后台 / 虚拟屏偏好无关
     val context = LocalContext.current
@@ -164,7 +172,6 @@ private fun OverviewCard(
             labelColor = MaterialTheme.colorScheme.onSurface,
             trailing = { ServiceStatusIndicator(status = state.serviceStatus) },
         )
-        UpdateSection(update, onSettingsIntent)
     }
 }
 

@@ -62,7 +62,10 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             android.defaultConfig {
                 applicationId = maafwApplicationId()
                 targetSdk = TARGET_SDK
-                versionCode = gitVersionCode()
+                versionCode = textSetting("build.versionCode", "BUILD_VERSION_CODE")?.let { value ->
+                    value.toIntOrNull()?.takeIf { it > 0 }
+                        ?: error("build.versionCode must be a positive integer")
+                } ?: gitVersionCode()
                 val pinnedVersionName = textSetting("build.versionName", "BUILD_VERSION_NAME")
                 versionName = pinnedVersionName ?: gitVersionName()
 
@@ -165,7 +168,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 }
             }
 
-            val debugAbis = listSetting("build.debugAbi").ifEmpty { SHIPPED_ABIS }
+            val debugAbis = abiSetting("build.debugAbi")
             val releaseAbis = abiSetting("build.releaseAbi")
             android.buildTypes {
                 getByName("debug") {
@@ -194,7 +197,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
 
             logger.lifecycle(
                 buildSummary(
-                    profilePath = pathSetting("pi.profile", "PI_PROFILE")?.let { rootProject.file(it).absolutePath },
+                    profilePath = configuredProfileFile().absolutePath,
                     profile = profile,
                     versionName = android.defaultConfig.versionName,
                     versionCode = android.defaultConfig.versionCode,

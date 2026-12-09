@@ -4,9 +4,6 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- 应用自更新交给系统安装器；Android 8+ 仍需用户授予“安装未知应用” -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-
     <!-- Shizuku 后端：由 Shizuku 服务校验，未装时无副作用 -->
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
 
@@ -83,6 +80,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".ui.diagnostics.DiagnosticTargetActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
 
         <!-- 重启中转：主进程自己拉起的任务会随进程一起被系统移除，交给独立进程杀主进程再拉起 -->
         <activity

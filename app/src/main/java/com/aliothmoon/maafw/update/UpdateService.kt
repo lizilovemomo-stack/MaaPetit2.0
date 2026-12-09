@@ -30,11 +30,15 @@ class UpdateService(
             "source=%s currentVersion=%s channel=%s",
             source, request.currentVersion, request.channel,
         )
-        return withContext(MaaDispatchers.Default) { clientsBySource.getValue(source).check(request) }
+        val client = clientsBySource[source]
+            ?: return UpdateCheckResult.SourceFailed(source, UpdateCheckFailure.MISSING_CONFIGURATION)
+        return withContext(MaaDispatchers.Default) { client.check(request) }
     }
 
     suspend fun resolve(request: UpdateResolveRequest): UpdateResolveResult {
         Timber.tag("UpdateResolve").i("source=%s channel=%s", request.source, request.channel)
-        return withContext(MaaDispatchers.Default) { clientsBySource.getValue(request.source).resolve(request) }
+        val client = clientsBySource[request.source]
+            ?: return UpdateResolveResult.Failed(request.source, UpdateCheckFailure.MISSING_CONFIGURATION)
+        return withContext(MaaDispatchers.Default) { client.resolve(request) }
     }
 }

@@ -107,32 +107,16 @@ internal data class BuildProfile(
     val foregroundAllowed: Boolean,
 )
 
-/** Nothing configured at all: the package ships without a PI, see the soft failure on syncPiAssets */
-private val NO_PROFILE = BuildProfile(
-    assetsDir = null,
-    piInclude = DEFAULT_PI_INCLUDE,
-    piExclude = emptyList(),
-    agentSourceDir = null,
-    agentAbi = listOf("*"),
-    agentRuntimes = emptyList(),
-    appId = null,
-    appLabel = null,
-    appIcon = null,
-    mirrorchyanRid = null,
-    piLogInclude = DEFAULT_PI_LOG_INCLUDE,
-    resolutionPresets = emptyList(),
-    foregroundAllowed = true,
-)
-
 /**
- * pi.profile in local.properties, or PI_PROFILE in the environment, is the only way to point the
- * build at a PI
+ * The port bundles its default PI. pi.profile / PI_PROFILE can override it for development.
  * Relative paths inside a profile resolve against the profile's own directory, which lets a profile
  * sit next to the PI it describes
  */
+internal fun Project.configuredProfileFile(): File =
+    rootProject.file(pathSetting("pi.profile", "PI_PROFILE") ?: "petit-profile.yaml")
+
 internal fun Project.buildProfile(): BuildProfile {
-    val profilePath = pathSetting("pi.profile", "PI_PROFILE") ?: return NO_PROFILE
-    val file = rootProject.file(profilePath)
+    val file = configuredProfileFile()
     require(file.isFile) { "pi.profile points at a missing file: ${file.absolutePath}" }
     return runCatching { file.readProfile() }
         .getOrElse { throw IllegalStateException("invalid profile ${file.absolutePath}: ${it.message}", it) }

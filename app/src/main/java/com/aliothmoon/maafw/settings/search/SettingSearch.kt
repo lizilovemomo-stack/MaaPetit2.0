@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** 设置页可折叠分区的定位键；PI 分区的键由 [projectSection] 现拼 */
 object SettingsSections {
-    const val UPDATE = "settings.update"
     const val DISPLAY = "settings.display"
     const val DURATION = "settings.duration"
     const val NOTIFICATION = "settings.notification"
@@ -43,8 +42,6 @@ object SettingsSections {
 
 /** 手写条目的锚点；值只要全局唯一，契约测试按常量名去源码里找 `SettingSearchTarget(SettingAnchors.X` */
 object SettingAnchors {
-    const val AUTO_CHECK_UPDATE = "update.auto_check"
-    const val AUTO_DOWNLOAD_UPDATE = "update.auto_download"
     const val THEME = "display.theme"
     const val THEME_STYLE = "display.theme_style"
     const val UI_SCALE = "display.ui_scale"
@@ -136,7 +133,6 @@ object SettingSearchIndex {
 
     private fun section(key: String, titleRes: Int) = SettingLocation.Section(key, uiTextOf(titleRes))
 
-    private val update = section(SettingsSections.UPDATE, R.string.settings_section_update)
     private val display = section(SettingsSections.DISPLAY, R.string.settings_section_display)
     private val duration = section(SettingsSections.DURATION, R.string.settings_section_duration_limit)
     private val notification = section(SettingsSections.NOTIFICATION, R.string.settings_section_notification)
@@ -173,8 +169,6 @@ object SettingSearchIndex {
     )
 
     val staticEntries: List<SettingSearchEntry> = listOf(
-        entry(R.string.settings_update_auto_check, update, SettingAnchors.AUTO_CHECK_UPDATE, keywordsRes = R.string.search_keywords_update),
-        entry(R.string.settings_update_auto_download, update, SettingAnchors.AUTO_DOWNLOAD_UPDATE, R.string.settings_update_auto_download_desc),
         entry(R.string.log_archive_title, log, SettingAnchors.RUN_LOG_ARCHIVE, R.string.settings_log_archive_desc),
         entry(R.string.app_log_title, log, SettingAnchors.APP_LOG, R.string.settings_log_error_desc),
         entry(R.string.log_export_title, log, SettingAnchors.EXPORT_LOGS, R.string.settings_log_export_desc),
