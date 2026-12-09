@@ -1,0 +1,61 @@
+{
+  "interface_version": 2,
+  "name": "PetitPlanetAndroid",
+  "label": "流星",
+  "version": "0.7.1",
+  "welcome": "在首页连接并授权 Shizuku。自动任务页面添加截图识别或触屏验证，再从首页打开诊断靶面，通过悬浮控制面板启动。请保持靶面可见。",
+  "description": "Android 基础版本。诊断任务适用于应用内置的测试画面。",
+  "license": "AGPL-3.0-only",
+  "controller": [
+    {
+      "name": "petit_android",
+      "label": "Android 本机控制",
+      "type": "Adb",
+      "display_short_side": 720
+    }
+  ],
+  "resource": [
+    {
+      "name": "mobile_diagnostics",
+      "label": "Android 基础诊断",
+      "path": [
+        "./resource"
+      ],
+      "controller": [
+        "petit_android"
+      ]
+    }
+  ],
+  "task": [
+    {
+      "name": "screen_check",
+      "label": "测试截图识别",
+      "entry": "PetitDiagnosticScreen",
+      "description": "从内置靶面匹配测试模板。命中后将诊断 PNG 保存到运行日志目录。"
+    },
+    {
+      "name": "touch_check",
+      "label": "测试触屏",
+      "entry": "PetitDiagnosticTouch",
+      "description": "识别靶标后点击一次，并通过截图核验颜色图案已改变。每次测试前重新打开靶面。"
+    },
+    {
+      "name": "fishing_observe_grass_carp",
+      "label": "定点钓鱼观察",
+      "entry": "PetitFishingObserveGrassCarp",
+      "description": "仅观察。请在前台游戏画面从悬浮面板启动，再手动抛竿和收线。任务识别咬钩及鱼获提示，全程不会点击。"
+    },
+    {
+      "name": "fishing_auto_reel_grass_carp",
+      "label": "定点张力收线（测试）",
+      "entry": "PetitFishingAdaptiveReel",
+      "description": "在前台横屏手动抛竿。识别咬钩后，红线短按、白线延长按压，最后核对鱼获。"
+    },
+    {
+      "name": "fishing_cast_once",
+      "label": "连续锁鱼钓鱼（测试）",
+      "entry": "PetitFishingTrackAndCast",
+      "description": "前台 16:9。站在水边、面朝水面并装备鱼竿，保持鱼影及右下按钮可见。识别到鱼影后试瞄，确认实线瞄准圈后抛竿，最多确认 5 次鱼获。首次鱼获弹窗自动点击一次。饥饿值为 0 时尝试食用快捷位中有库存的食物。"
+    }
+  ]
+}

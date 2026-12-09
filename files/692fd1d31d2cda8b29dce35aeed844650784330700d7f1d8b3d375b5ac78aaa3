@@ -1,0 +1,63 @@
+{
+  "PetitFishingTrackAndCast": {
+    "anchor": {"FirstCatch": "PetitFishingDismissFirstCatch", "RegularCatch": "PetitFishingContinueAfterToast"},
+    "next": ["PetitFishingHungerZero", "PetitFishingTrackGesture"],
+    "timeout": 4000,
+    "rate_limit": 150,
+    "post_delay": 0,
+    "focus": {
+      "Node.PipelineNode.Succeeded": "正在确认空闲持竿。识别到鱼影并锁定实线瞄准圈后才会松手。"
+    }
+  },
+  "PetitFishingTrackGesture": {
+    "recognition": "And",
+    "all_of": ["PetitFishingRodReady"],
+    "action": "Custom",
+    "custom_action": "MeteorAimAndCast",
+    "next": ["PetitFishingTrackedBiteWait"],
+    "pre_delay": 0,
+    "post_delay": 0,
+    "focus": {
+      "Node.PipelineNode.Succeeded": "瞄准圈锁定鱼影，已松手抛竿一次。",
+      "Node.Action.Failed": "未确认锁鱼或触屏中断，已退出瞄准。"
+    }
+  },
+  "PetitFishingRodReady": {
+    "recognition": "And",
+    "all_of": [
+      {"recognition": "ColorMatch", "roi": [1089, 347, 23, 22], "method": 40, "lower": [14, 15, 175], "upper": [39, 98, 255], "count": 370},
+      {"recognition": "ColorMatch", "roi": [1150, 365, 20, 20], "method": 40, "lower": [14, 15, 175], "upper": [39, 98, 255], "count": 300},
+      {"recognition": "ColorMatch", "roi": [1116, 341, 29, 25], "method": 40, "lower": [4, 45, 65], "upper": [31, 220, 205], "count": 240},
+      {"recognition": "ColorMatch", "roi": [1068, 481, 22, 18], "method": 40, "lower": [12, 15, 175], "upper": [44, 105, 255], "count": 38},
+      {"recognition": "ColorMatch", "roi": [1074, 549, 17, 21], "method": 40, "lower": [12, 15, 175], "upper": [44, 105, 255], "count": 145}
+    ]
+  },
+  "PetitFishingTrackedBiteWait": {
+    "next": ["PetitFishingTensionReel"],
+    "timeout": 45000,
+    "rate_limit": 90,
+    "post_delay": 0
+  },
+  "PetitFishingAdaptiveReel": {
+    "next": ["PetitFishingTensionReel"],
+    "timeout": 45000,
+    "rate_limit": 90,
+    "post_delay": 0,
+    "focus": {
+      "Node.PipelineNode.Succeeded": "请手动抛一竿。确认咬钩黄环后开始按线色收线。"
+    }
+  },
+  "PetitFishingTensionReel": {
+    "recognition": "And",
+    "all_of": ["PetitFishingBite"],
+    "action": "Custom",
+    "custom_action": "MeteorTensionReel",
+    "next": ["PetitFishingWaitCatchResult"],
+    "pre_delay": 0,
+    "post_delay": 0,
+    "focus": {
+      "Node.Action.Starting": "确认咬钩黄环。红线短按，白线延长按压。",
+      "Node.PipelineNode.Succeeded": "收线结束，等待游戏显示鱼获。"
+    }
+  }
+}

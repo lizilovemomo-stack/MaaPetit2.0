@@ -1,0 +1,101 @@
+{
+  "PetitFishingDismissFirstCatch": {
+    "recognition": "And",
+    "all_of": ["PetitFishingFirstCatchDialog"],
+    "action": "Click",
+    "target": [640, 660],
+    "next": ["PetitFishingReturnFromCatch"],
+    "timeout": 3500,
+    "rate_limit": 150,
+    "pre_delay": 0,
+    "post_delay": 250,
+    "focus": {
+      "Node.Action.Succeeded": "已点击首次鱼获弹窗，等待持竿界面。"
+    }
+  },
+  "PetitFishingContinueAfterToast": {
+    "recognition": "And",
+    "all_of": ["PetitFishingCatchToast"],
+    "next": ["PetitFishingDismissFirstCatch", "PetitFishingReturnFromCatch"],
+    "timeout": 3500,
+    "rate_limit": 150,
+    "post_delay": 250
+  },
+  "PetitFishingReturnFromCatch": {
+    "recognition": "Or",
+    "any_of": ["PetitFishingRodReady", "PetitFishingZeroStatus"],
+    "next": ["PetitFishingNextCast", "PetitFishingSessionDone"],
+    "pre_delay": 0,
+    "post_delay": 0
+  },
+  "PetitFishingNextCast": {
+    "max_hit": 4,
+    "next": ["PetitFishingTrackAndCast"],
+    "pre_delay": 0,
+    "post_delay": 0
+  },
+  "PetitFishingSessionDone": {
+    "pre_delay": 0,
+    "post_delay": 0,
+    "focus": {
+      "Node.PipelineNode.Succeeded": "本轮已确认 5 次鱼获，任务结束。"
+    }
+  },
+  "PetitFishingZeroStatus": {
+    "recognition": "And",
+    "all_of": [
+      {"recognition": "OCR", "roi": [1046, 244, 30, 33], "expected": "^0$", "threshold": 0.8},
+      {"recognition": "ColorMatch", "roi": [1049, 247, 25, 28], "method": 40, "lower": [7, 80, 110], "upper": [26, 255, 255], "count": 18}
+    ]
+  },
+  "PetitFishingHungerZero": {
+    "recognition": "And",
+    "all_of": ["PetitFishingZeroStatus"],
+    "next": ["PetitFishingEatQuickFood"],
+    "timeout": 700,
+    "rate_limit": 120,
+    "pre_delay": 0,
+    "post_delay": 100,
+    "focus": {
+      "Node.PipelineNode.Succeeded": "饥饿值为 0。快捷食物有库存时点击一次；否则结束任务。"
+    }
+  },
+  "PetitFishingEatQuickFood": {
+    "recognition": "And",
+    "all_of": [
+      "PetitFishingZeroStatus",
+      "PetitFishingQuickFoodStock"
+    ],
+    "action": "Click",
+    "target": [1132, 261],
+    "next": ["PetitFishingHungerRecovered"],
+    "timeout": 5000,
+    "rate_limit": 180,
+    "pre_delay": 0,
+    "post_delay": 600,
+    "focus": {
+      "Node.Action.Succeeded": "已点一次快捷食物。正在确认饥饿值恢复，未确认就结束任务。"
+    }
+  },
+  "PetitFishingQuickFoodStock": {
+    "recognition": "Or",
+    "any_of": [
+      {"recognition": "OCR", "roi": [1146, 271, 28, 28], "expected": "^[1-9][0-9]*$", "threshold": 0.75},
+      {"recognition": "OCR", "roi": [1147, 276, 23, 21], "expected": "^[1-9][0-9]*$", "threshold": 0.85, "only_rec": true}
+    ]
+  },
+  "PetitFishingHungerRecovered": {
+    "recognition": "OCR",
+    "roi": [1044, 241, 53, 37],
+    "expected": "^[1-9][0-9]*$",
+    "threshold": 0.8,
+    "next": ["PetitFishingTrackGesture"],
+    "timeout": 3200,
+    "rate_limit": 150,
+    "pre_delay": 0,
+    "post_delay": 0,
+    "focus": {
+      "Node.PipelineNode.Succeeded": "已确认饥饿值恢复，等待重新持竿。"
+    }
+  }
+}

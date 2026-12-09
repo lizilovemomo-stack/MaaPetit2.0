@@ -1,7 +1,0 @@
-{
-  "name": "light",
-  "bg": {"primary": "#f5f6f9", "secondary": "#ffffff", "tertiary": "#eceff4", "hover": "#e3e7ef", "active": "#d7dde8"},
-  "text": {"primary": "#1e2430", "secondary": "#475063", "tertiary": "#5e687c", "muted": "#778196"},
-  "border": {"default": "#dde2eb", "strong": "#c2cad8"},
-  "shadow": {"sm": "0 1px 2px rgb(18 24 38 / 0.05)", "md": "0 4px 14px rgb(18 24 38 / 0.07)", "lg": "0 12px 36px rgb(18 24 38 / 0.11)"}
-}

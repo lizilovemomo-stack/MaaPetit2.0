@@ -1,0 +1,39 @@
+{
+  "PetitDiagnosticScreen": {
+    "next": ["PetitDiagnosticCapture"],
+    "timeout": 4000,
+    "rate_limit": 200
+  },
+  "PetitDiagnosticCapture": {
+    "recognition": "TemplateMatch",
+    "template": ["diagnostics/petit_target.png", "diagnostics/petit_touched.png"],
+    "threshold": 0.94,
+    "action": "Screencap",
+    "focus": {
+      "Node.PipelineNode.Succeeded": "已识别诊断靶标并保存截图。"
+    }
+  },
+  "PetitDiagnosticTouch": {
+    "next": ["PetitDiagnosticClick"],
+    "timeout": 4000,
+    "rate_limit": 200
+  },
+  "PetitDiagnosticClick": {
+    "recognition": "TemplateMatch",
+    "template": "diagnostics/petit_target.png",
+    "threshold": 0.94,
+    "action": "Click",
+    "target": true,
+    "next": ["PetitDiagnosticConfirm"],
+    "timeout": 2500,
+    "rate_limit": 150
+  },
+  "PetitDiagnosticConfirm": {
+    "recognition": "TemplateMatch",
+    "template": "diagnostics/petit_touched.png",
+    "threshold": 0.94,
+    "focus": {
+      "Node.PipelineNode.Succeeded": "已从截图确认靶标响应触屏。"
+    }
+  }
+}
