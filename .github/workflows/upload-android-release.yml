@@ -1,0 +1,25 @@
+name: Upload verified Android release
+on:
+  push:
+    branches:
+      - android-release-transfer-v0.2.0
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify and upload the original Android build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cat parts/apk-* > PetitPlanetAndroid-0.2.0-arm64-debug.apk
+          sha256sum -c SHA256SUMS.txt
+          gh release upload android-v0.2.0 PetitPlanetAndroid-0.2.0-arm64-debug.apk PetitPlanetAndroid-0.2.0-source.zip SHA256SUMS.txt
